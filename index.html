@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur ADI · Maryse Bastié</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Simulateur de contrôle d’aérodrome pour réviser le degré ADI : les situations des livrets Maryse Bastié, au SOL ou au LOC, en mode guidé ou libre.">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/sim.css">
+</head>
+<body>
+
+<!-- Accueil : choix de la situation -->
+<section id="home">
+  <header class="home-head">
+    <div>
+      <h1>Simulateur ADI <span>Maryse Bastié</span></h1>
+      <p>Les situations des livrets 1 à 9, prolongées jusqu’au bout, et quatre séances de synthèse. Tu tiens le SOL ou le LOC, le simulateur tient l’autre position, l’Approche, le Chef de Tour et les pilotes.</p>
+    </div>
+  </header>
+  <div class="home-body">
+    <nav id="scnList" aria-label="Situations"></nav>
+    <article id="scnDetail"></article>
+  </div>
+  <footer class="site-foot home-foot">
+    <span>Outil personnel de révision, non officiel, sans lien avec l’ENAC ni la DGAC. Aucune donnée collectée, aucun cookie.</span>
+    <a href="mentions-legales.html">Mentions légales</a><a href="confidentialite.html">Confidentialité</a><a href="credits.html">Crédits</a>
+  </footer>
+</section>
+<noscript><p class="noscript">Le simulateur a besoin de JavaScript pour fonctionner. Aucune donnée n’est collectée : tout s’exécute dans ton navigateur.</p></noscript>
+
+<!-- Poste de travail -->
+<section id="app" hidden>
+  <header class="top">
+    <button class="tb-btn" id="btnHome" title="Retour aux situations">‹ Situations</button>
+    <div class="top-pos"><b id="posName">Bastié Tour</b><span id="posFreq">120.455</span></div>
+    <div class="top-title" id="scnTitle"></div>
+    <div class="top-clock" id="clock">--:--:--</div>
+    <div class="speed" role="group" aria-label="Vitesse">
+      <button id="btnPause" title="Pause (Espace)">❚❚</button>
+      <button data-speed="1" class="on">×1</button>
+      <button data-speed="2">×2</button>
+      <button data-speed="4">×4</button>
+    </div>
+    <div class="top-met" id="met"></div>
+    <div class="top-tools">
+      <label class="tgl" title="Le simulateur range les strips à ta place"><input type="checkbox" id="optAssist"> Tableau assisté</label>
+      <label class="tgl" title="Synthèse vocale des messages pilotes"><input type="checkbox" id="optVoice"> Voix</label>
+      <button class="tb-btn" id="btnEnd">Terminer</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="views">
+      <div class="view v-field">
+        <div class="vbar"><span class="vname">Plateforme</span>
+          <span class="vbtns"><button data-preset="field">Terrain</button><button data-preset="apron">Parking</button><button data-preset="east">Est</button><button data-preset="west">Ouest</button><button data-preset="circuit">Circuit</button></span>
+        </div>
+        <svg id="field" class="field" role="img" aria-label="Plan de la plateforme"></svg>
+        <div class="alarm" id="alarm" hidden></div>
+      </div>
+      <div class="lower">
+        <div class="view v-radar">
+          <div class="vbar"><span class="vname">IRMA</span><span class="vhint">molette : portée · glisser : déplacer</span></div>
+          <svg id="radar" class="radar" role="img" aria-label="Image radar IRMA"></svg>
+        </div>
+        <div class="logs">
+          <div class="tabs" role="tablist">
+            <button data-tab="radio" class="on">Radio</button>
+            <button data-tab="phone">Téléphone <i id="phoneBadge"></i></button>
+            <button data-tab="book">Livret</button>
+            <button data-tab="notes">Remarques <i id="noteBadge"></i></button>
+          </div>
+          <div class="logbody" id="log-radio"></div>
+          <div class="logbody" id="log-phone" hidden></div>
+          <div class="logbody" id="log-book" hidden></div>
+          <div class="logbody" id="log-notes" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="board-wrap"><div class="board-root" id="board"></div></div>
+      <div class="composer" id="composer">
+        <div class="c-head" id="cHead"></div>
+        <div class="c-tabs" role="tablist">
+          <button data-ctab="radio" class="on">Message radio</button>
+          <button data-ctab="phone">Téléphone</button>
+        </div>
+        <div class="c-pane" id="cRadio">
+          <div class="c-groups" id="cGroups"></div>
+          <div class="c-palette" id="cPalette"></div>
+          <div class="c-msg" id="cMsg"></div>
+          <div class="c-edit" id="cEdit"></div>
+          <div class="c-preview" id="cPreview"></div>
+          <div class="c-actions">
+            <label class="tgl"><input type="checkbox" id="optFull"> Indicatif complet</label>
+            <span class="grow"></span>
+            <button id="btnHint" class="ghost" title="Ce qu’il faudrait faire maintenant">Indice</button>
+            <button id="btnSol" class="ghost" title="Message de référence">Solution</button>
+            <button id="btnClear" class="ghost">Effacer</button>
+            <button id="btnSend" class="primary">Émettre ⏎</button>
+          </div>
+        </div>
+        <div class="c-pane" id="cPhone" hidden></div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="banner" id="banner" hidden></div>
+  <div class="strip-edit" id="stripEdit" hidden></div>
+  <div class="modal" id="modal" hidden></div>
+</section>
+
+<script src="js/world.js"></script>
+<script src="js/geo.js"></script>
+<script src="js/phrase.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/agents.js"></script>
+<script src="js/auto.js"></script>
+<script src="js/strips.js"></script>
+<script src="js/views.js"></script>
+<script src="js/scenarios.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

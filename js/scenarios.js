@@ -142,7 +142,7 @@
       { t: '11:33:30', text: 'L’A320 a franchi l’extrémité et est identifié : transfert APP.' }
     ],
     traffic: [
-      { cs: 'DRAGON69', rt: 'Dragon 69', type: 'EC45', kind: 'dep', rules: 'VFR', stand: 'S2', dest: 'LFVB', destName: 'ouest des installations', route: ['WA', 'W'], call: '11:30:00', readyDelay: 85, msg: { first: { intent: 'translateReq', details: true, text: 'Bastié Tour, Dragon 69, EC145, vol dans l’ouest des installations via WA, W, 2700 pieds QNH, information E, demande de translation de poste S2 à FATO 25' } } },
+      { cs: 'DRAGON69', rt: 'Dragon 69', type: 'EC45', kind: 'dep', rules: 'VFR', stand: 'S2', dest: 'ZZZZ', destName: 'ouest des installations', route: ['WA', 'W'], call: '11:30:00', readyDelay: 85, msg: { first: { intent: 'translateReq', details: true, text: 'Bastié Tour, Dragon 69, EC145, vol dans l’ouest des installations via WA, W, 2700 pieds QNH, information E, demande de translation de poste S2 à FATO 25' } } },
       { cs: 'AFR7643', rt: 'Air France 7643', type: 'A320', kind: 'dep', rules: 'IFR', stand: 'V3', dest: 'LFPO', destName: 'Orly', sid: 'KELUK 1W', squawk: '3220', start: { hp: 'A2', call: '11:31:00' } }
     ],
     events: [{ t: '11:30:50', do: 'phone', from: 'SOL', text: 'SOL : j’ai pour toi un A320 IFR en A2.' }],
@@ -226,20 +226,20 @@
     traffic: [
       { cs: 'FGHUP', type: 'C172', kind: 'arr', rules: 'VFR', fpl: true, from: 'LSGS', fromName: 'Sion', entry: 'E', startNM: 6, call: '14:00:00', wantsBase: true, estim: '14h05' }
     ],
-    debrief: 'Pas d’appel BNIA pour une arrivée avec plan de vol à Bastié : le service d’alerte reste chez les contrôleurs.'
+    debrief: 'Pas d’appel BNIA pour une arrivée avec plan de vol à Lorvane : le service d’alerte reste chez les contrôleurs.'
   });
 
   S.push({
     id: 'L4-2', livret: 4, title: 'Météo de Costes et déroutement', sub: 'Service d’information de vol, sortie de CTR d’une arrivée',
     position: 'LOC', positions: ['LOC'], time: '14:09:50', end: '14:18:00', cfg: L4,
-    brief: 'Un DR400 de Chambéry vers Bastié va te demander la dernière météo de Costes.',
+    brief: 'Un DR400 de Chambéry vers Lorvane va te demander la dernière météo de Costes.',
     steps: [
       { t: '14:10:10', text: 'Code transpondeur, « je vous rappelle ». Pour la météo : téléphone à Costes ou METAR de l’IHM, puis « êtes-vous prêt à copier » et retransmission.' },
       { t: '14:12:00', text: 'Identifie-le et autorise-le : E, EA, 2700 pieds QNH 1014. Un point de report n’est pas obligatoire mais fortement conseillé.' },
       { t: '14:15:00', text: 'Il se déroute vers Costes en passant E : 7000, quittez la fréquence, Bastié Info 135.205. Avec un plan de vol, il faudrait prévenir le BNIA (terrain de déroutement + estimée).' }
     ],
     traffic: [
-      { cs: 'HBEQB', type: 'DR40', kind: 'arr', rules: 'VFR', from: 'LFLB', fromName: 'Chambéry', entry: 'E', startNM: 6, call: '14:10:00', divertAt: 'E', divertSay: 'H-QB, passe E, 2700 pieds QNH, je me déroute à Costes', msg: { first: { intent: 'arrDetails', details: true, text: 'Bastié Tour, HBEQB, DR400, vol VFR de LFLB à LFVB, demande la dernière météo de Costes' } } }
+      { cs: 'HBEQB', type: 'DR40', kind: 'arr', rules: 'VFR', from: 'LFLB', fromName: 'Chambéry', entry: 'E', startNM: 6, call: '14:10:00', divertAt: 'E', divertSay: 'H-QB, passe E, 2700 pieds QNH, je me déroute à Costes', msg: { first: { intent: 'arrDetails', details: true, text: 'Bastié Tour, HBEQB, DR400, vol VFR de LFLB à ZZZZ, demande la dernière météo de Costes' } } }
     ],
     debrief: 'La retransmission d’une météo est du service d’information de vol : elle passe après les actions de contrôle.'
   });
@@ -674,7 +674,7 @@
   /* ================= LIVRET 9 · VFR spécial ================= */
   const L9 = C({ atis: 'B', qnh: 1013, wind: { dir: 240, spd: 8 }, met: 'SVFR', vis: 4000, ceiling: 1400 });
   S.push({
-    id: 'L9-1', livret: 9, title: 'Arrivée VFR quand Bastié est en IMC', sub: 'VFR spécial impossible, météo de Costes',
+    id: 'L9-1', livret: 9, title: 'Arrivée VFR quand Lorvane est en IMC', sub: 'VFR spécial impossible, météo de Costes',
     position: 'LOC', positions: ['LOC'], time: '08:49:55', end: '08:55:00', cfg: Object.assign({}, L9, { vis: 1400, ceiling: 500, atis: 'A', costes: 'la dernière de Costes : piste 09, vent calme, visibilité 6 kilomètres, nuages épars 5000 pieds, température 10, point de rosée 5, QNH 1013' }),
     brief: 'Visibilité 1400 m, plafond fragmenté 500 ft. Le VFR spécial exige au moins 1500 m et 600 ft : il n’est pas possible.',
     steps: [{ t: '08:50:20', text: '« Visibilité 1400 m, plafond fragmenté 500 pieds, impossible arrivée VFR spécial, indiquez intentions ». Par mauvais temps, appelle directement Costes plutôt que de lire le METAR.' }],

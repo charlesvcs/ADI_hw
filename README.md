@@ -1,8 +1,8 @@
-# Simulateur ADI · Maryse Bastié
+# Simulateur ADI · Lorvane
 
 Ouvrir `index.html` dans Chrome, Chromium ou Firefox (aucune installation, aucun serveur), ou la version en ligne sur GitHub Pages.
 
-Outil personnel de révision, **non officiel** et sans lien avec l'ENAC ni la DGAC ; à ne pas utiliser pour des opérations réelles. Le site ne collecte aucune donnée et ne dépose aucun cookie : voir [mentions légales](mentions-legales.html), [confidentialité](confidentialite.html) et [crédits](credits.html).
+Outil personnel de révision, **non officiel** et sans lien avec aucun organisme officiel ; à ne pas utiliser pour des opérations réelles. Le site ne collecte aucune donnée et ne dépose aucun cookie : voir [mentions légales](mentions-legales.html), [confidentialité](confidentialite.html) et [crédits](credits.html).
 
 ## Ce qu'il contient
 

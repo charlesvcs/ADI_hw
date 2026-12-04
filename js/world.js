@@ -1,4 +1,4 @@
-/* Monde : géométrie de la plateforme Maryse Bastié, espace aérien, types, SID.
+/* Monde : géométrie de la plateforme de Lorvane, espace aérien, types, SID.
    Repère « piste » en mètres : origine au seuil 25R (A2), u le long de la piste vers l'ouest (cap 252°),
    v perpendiculaire, positif vers le sud (côté piste secondaire / FATO). */
 var ADI = window.ADI = window.ADI || {};
@@ -7,15 +7,15 @@ ADI.NM = 1852;
 ADI.KT = 0.514444; // m/s par nœud
 
 (function () {
-  const BST = { u: 2300, v: 250 };                 // VOR/DME BST dans le repère piste
+  const VOR = { u: 2300, v: 250 };                 // VOR/DME VOR dans le repère piste
   const dU = { e: -0.951057, n: -0.309017 };       // axe u exprimé en (est, nord)
   const dV = { e: 0.309017, n: -0.951057 };        // axe v exprimé en (est, nord)
 
-  function toNE(p) { const du = p.u - BST.u, dv = p.v - BST.v; return { e: du * dU.e + dv * dV.e, n: du * dU.n + dv * dV.n }; }
-  function fromNE(e, n) { return { u: BST.u + e * dU.e + n * dU.n, v: BST.v + e * dV.e + n * dV.n }; }
+  function toNE(p) { const du = p.u - VOR.u, dv = p.v - VOR.v; return { e: du * dU.e + dv * dV.e, n: du * dU.n + dv * dV.n }; }
+  function fromNE(e, n) { return { u: VOR.u + e * dU.e + n * dU.n, v: VOR.v + e * dV.e + n * dV.n }; }
   function fromRadial(r, dNM) { const d = dNM * ADI.NM, a = r * Math.PI / 180; return fromNE(d * Math.sin(a), d * Math.cos(a)); }
 
-  // Points de compte rendu VFR (MANEX 6.2.8 : distance/radial BST)
+  // Points de compte rendu VFR (distance/radial LRV)
   const PTS = {
     W: Object.assign(fromRadial(217, 7.98), { name: 'W', desc: 'Péage autoroute' }),
     WA: Object.assign(fromRadial(199, 5.50), { name: 'WA', desc: 'Centre commercial' }),
@@ -24,7 +24,7 @@ ADI.KT = 0.514444; // m/s par nœud
     SA: Object.assign(fromRadial(147, 2.29), { name: 'SA', desc: 'Silos de Montserra' }),
     Wout: fromRadial(217, 12.5),
     Eout: fromRadial(112, 13.0),
-    BST: { u: BST.u, v: BST.v, name: 'BST' }
+    VOR: { u: VOR.u, v: VOR.v, name: 'LRV' }
   };
 
   // CTR (sol – 3200 ft QNH), polygone approché à partir de l'image IRMA ; W et E sur la limite.
@@ -212,5 +212,5 @@ ADI.KT = 0.514444; // m/s par nœud
   };
   const SQUAWK = { SOL: [7010, 7015], LOC: [7001, 7007], HELO: [7016, 7017] };
 
-  ADI.W = { BST, PTS, CTR, CTR_TOP, inCTR, toNE, fromNE, fromRadial, RWY, STRIPS, N, E, ADJ, path, allowTaxi, allowVeh, HP, CROSS, STANDS, T, CAT_RANK, SID, SID_COORD, FREQ, UNIT, SQUAWK };
+  ADI.W = { VOR, PTS, CTR, CTR_TOP, inCTR, toNE, fromNE, fromRadial, RWY, STRIPS, N, E, ADJ, path, allowTaxi, allowVeh, HP, CROSS, STANDS, T, CAT_RANK, SID, SID_COORD, FREQ, UNIT, SQUAWK };
 })();

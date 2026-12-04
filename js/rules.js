@@ -1,5 +1,5 @@
 /* Moteur de règles : contrôles au moment d'une clairance et prédicats utilisés par le contrôleur automatique.
-   Sources : livrets ADI 1 à 9, MANEX Maryse Bastié, manuel de phraséologie ADI. */
+   Aérodrome fictif de Lorvane. */
 (function () {
   const W = ADI.W, G = ADI.Geo, P = ADI.P, NM = ADI.NM;
   const LINKED = { MAIN: ['SEC'], SEC: ['MAIN', 'FATO'], FATO: ['SEC'] };

@@ -82,7 +82,7 @@
       const box = (n, t, w, h) => { g.appendChild(mk('rect', { x: n.u - w / 2, y: -n.v - h / 2, width: w, height: h, class: 'f-bld' })); lab(n.u, -n.v + h / 2 + 22, t, 9, 'f-lbl'); };
       box(N.TWR, 'TWR', 34, 34); box(N.SSLIA, 'SSLIA', 70, 34); lab(N.FOX.u, -N.FOX.v, 'Fox', 9, 'f-lbl');
       g.appendChild(mk('circle', { cx: N.GLIDE.u, cy: -N.GLIDE.v, r: 10, class: 'f-aid' })); lab(N.GLIDE.u, -N.GLIDE.v - 24, 'GP 25R', 8, 'f-lbl');
-      g.appendChild(mk('circle', { cx: W.BST.u, cy: -W.BST.v, r: 12, class: 'f-aid' })); lab(W.BST.u, -W.BST.v - 26, 'VOR/DME BST', 8, 'f-lbl');
+      g.appendChild(mk('circle', { cx: W.VOR.u, cy: -W.VOR.v, r: 12, class: 'f-aid' })); lab(W.VOR.u, -W.VOR.v - 26, 'VOR/DME LRV', 8, 'f-lbl');
       // repères zone SOL / LOC
       g.appendChild(mk('line', { x1: -300, y1: 62, x2: 3300, y2: 62, class: 'f-limit', 'data-sw': 1 }));
       lab(3260, 92, 'SOL', 9, 'f-zone'); lab(3260, 32, 'LOC', 9, 'f-zone');
@@ -179,7 +179,7 @@
     ne(p) { const q = W.toNE(p); return { x: q.e, y: -q.n }; }
     drawStatic() {
       const g = this.static; g.innerHTML = '';
-      const c = this.ne(W.BST);
+      const c = this.ne(W.VOR);
       [5, 10, 15, 20].forEach(r => g.appendChild(mk('circle', { cx: c.x, cy: c.y, r: r * NM, class: 'r-ring', 'data-sw': 1 })));
       // CTR
       const ctr = W.CTR.map(p => this.ne(p)); g.appendChild(mk('path', { d: 'M ' + ctr.map(p => `${p.x} ${p.y}`).join(' L ') + ' Z', class: 'r-ctr', 'data-sw': 1.4 }));
@@ -195,7 +195,7 @@
       fin(0, 1); fin(3000, -1);
       // points VFR
       ['W', 'WA', 'EA', 'E', 'SA'].forEach(k => { const p = this.ne(W.PTS[k]); g.appendChild(mk('path', { d: `M ${p.x - 300} ${p.y} L ${p.x + 300} ${p.y} M ${p.x} ${p.y - 300} L ${p.x} ${p.y + 300}`, class: 'r-pt', 'data-sw': 1.2 })); g.appendChild(mk('text', { x: p.x + 420, y: p.y + 120, class: 'r-ptl', 'data-fs': 12 }, k)); });
-      const b = this.ne(W.BST); g.appendChild(mk('circle', { cx: b.x, cy: b.y, r: 250, class: 'r-vor', 'data-sw': 1 })); g.appendChild(mk('text', { x: b.x + 420, y: b.y - 300, class: 'r-ptl dim', 'data-fs': 10 }, 'BST'));
+      const b = this.ne(W.VOR); g.appendChild(mk('circle', { cx: b.x, cy: b.y, r: 250, class: 'r-vor', 'data-sw': 1 })); g.appendChild(mk('text', { x: b.x + 420, y: b.y - 300, class: 'r-ptl dim', 'data-fs': 10 }, 'LRV'));
       g.appendChild(mk('text', { x: c.x, y: c.y - 20.3 * NM, class: 'r-ptl dim', 'data-fs': 11, 'text-anchor': 'middle' }, 'N'));
       this.apply();
     }
@@ -206,7 +206,7 @@
       const seen = {}; const sel = this.ui && this.ui.sel;
       for (const a of sim.ac) {
         if (a.gone || a.onGround || !a.tx || a.alt < 30 || a.ph === 'hover') continue;
-        if (a.ph === 'pre' && !a.called && G.dist(a.pos, W.BST) > 25 * NM) continue;
+        if (a.ph === 'pre' && !a.called && G.dist(a.pos, W.VOR) > 25 * NM) continue;
         seen[a.cs] = true;
         let t = this.tracks[a.cs];
         if (!t) {
@@ -223,7 +223,7 @@
         t._h.innerHTML = H.map(q => `<circle cx="${q.x}" cy="${q.y}" r="${1.6 * k}"/>`).join('');
         const s = 4.5 * k;
         t._p.setAttribute('x', p.x - s); t._p.setAttribute('y', p.y - s); t._p.setAttribute('width', 2 * s); t._p.setAttribute('height', 2 * s);
-        const vdir = W.toNE({ u: W.BST.u + Math.cos(a.hdg), v: W.BST.v + Math.sin(a.hdg) });
+        const vdir = W.toNE({ u: W.VOR.u + Math.cos(a.hdg), v: W.VOR.v + Math.sin(a.hdg) });
         const vl = a.gs * ADI.KT * 60;
         t._v.setAttribute('x1', p.x); t._v.setAttribute('y1', p.y); t._v.setAttribute('x2', p.x + vdir.e * vl); t._v.setAttribute('y2', p.y - vdir.n * vl); t._v.setAttribute('stroke-width', k);
         const lx = p.x + 18 * k, ly = p.y - 16 * k;

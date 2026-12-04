@@ -172,7 +172,7 @@
     const filled = st.printed || a.detailsGiven || a.called;
     d.innerHTML = `
       <div class="s-cs"><b>${esc(a.cs)}</b> <i class="${st.marks.clr || a.clr.ok ? 'u' : ''}">${esc(sq)}</i><small>${esc(T.n || a.type)}${a.cat && a.cat !== '-' ? ' ' + a.cat : ''} · ${a.rules}</small></div>
-      <div class="s-route"><span>${esc(a.from || (a.kind === 'dep' ? 'LFVB' : ''))} → ${esc(a.dest || (a.kind === 'arr' ? 'LFVB' : ''))}</span><span class="${a.clr.ok ? 'u' : ''}">${esc(route)}</span></div>
+      <div class="s-route"><span>${esc(a.from || (a.kind === 'dep' ? 'ZZZZ' : ''))} → ${esc(a.dest || (a.kind === 'arr' ? 'ZZZZ' : ''))}</span><span class="${a.clr.ok ? 'u' : ''}">${esc(route)}</span></div>
       <div class="s-coord">${auto.join(' ')} ${coord}</div>
       <div class="s-lv">${esc(lv)}${a.svfr ? ' <small>VFR SPÉ</small>' : ''}</div>
       <div class="s-atis">${filled ? esc(sim.cfg.atis) : ''}<small>${esc(a.stand || '')}</small></div>

@@ -1,10 +1,10 @@
-# AGENTS.md — Simulateur ADI Maryse Bastié
+# AGENTS.md — Simulateur ADI Lorvane
 
 Ce document suffit pour comprendre et modifier tout le projet. Lis-le en entier avant de toucher au code.
 
 ## 1. Ce qu'est le projet
 
-Un simulateur de tour de contrôle dans le navigateur, pour s'entraîner au degré **ADI** de l'ENAC (contrôleur d'aérodrome) sur l'aérodrome fictif **Maryse Bastié (LFVB)**. Il rejoue les situations des **livrets 1 à 9** de l'ENAC (avec le MANEX de Maryse Bastié et le manuel de phraséologie ADI) et ajoute 4 séances de synthèse. Ces documents sources, propriété de l'ENAC, ne font pas partie du dépôt et ne doivent jamais y être ajoutés ; les textes des situations sont des réécritures.
+Un simulateur de tour de contrôle dans le navigateur, pour s'entraîner au degré **ADI** (contrôleur d'aérodrome) sur l'aérodrome fictif de **Lorvane** (indicateur `ZZZZ`, VOR/DME LRV). Exception voulue : en phraséologie (indicatifs de station, messages radio et téléphoniques des pilotes et des organismes), le terrain s'appelle « Bastié » (Bastié Sol, Bastié Tour, Bastié Approche, Bastié Info). Il propose 39 situations réparties en **livrets 1 à 9** et 4 séances de synthèse. Aucun document de formation tiers ne fait partie du dépôt ni ne doit y être ajouté, et aucun organisme (école, autorité) ne doit être nommé dans le site : les textes sont des rédactions propres.
 
 - L'utilisateur tient **SOL** (Bastié Sol, 121.830, parking et taxiways jusqu'aux points d'attente de la piste principale) ou **LOC** (Bastié Tour, 120.455, pistes, FATO, taxiways entre les pistes, CTR sol–3200 ft QNH). Le simulateur tient l'autre position, l'Approche (APP), le Chef de Tour (CDT), le BNIA, Bastié Info (SIV), Costes et les pilotes.
 - **Mode guidé** : la simulation s'arrête à chaque décision qui revient au joueur ; son message est noté contre une réponse de référence.
@@ -56,13 +56,13 @@ Ordre de chargement obligatoire : world, geo, phrase, sim, rules, agents, auto, 
 
 ## 4. Le monde (`world.js`)
 
-**Repère « piste »** en mètres : origine au seuil 25R (point A2) ; **u** le long de la piste principale vers l'ouest (cap 252°) ; **v** perpendiculaire, positif vers le **sud** (côté piste secondaire et FATO). Le parking est au nord (v ≈ −300), la tour à v = −440. Cap interne `hdg` en radians dans ce repère (0 = vers l'ouest, π = vers l'est). `toNE / fromNE / fromRadial` convertissent vers est/nord autour du VOR BST (u 2300, v 250).
+**Repère « piste »** en mètres : origine au seuil 25R (point A2) ; **u** le long de la piste principale vers l'ouest (cap 252°) ; **v** perpendiculaire, positif vers le **sud** (côté piste secondaire et FATO). Le parking est au nord (v ≈ −300), la tour à v = −440. Cap interne `hdg` en radians dans ce repère (0 = vers l'ouest, π = vers l'est). `toNE / fromNE / fromRadial` convertissent vers est/nord autour du VOR LRV (`W.VOR`) (u 2300, v 250).
 
 - **Pistes** (`W.RWY`) : `25R`/`07L` (principale, v 0, u 0→3000, 60 m), `25L`/`07R` (secondaire, v 200, u 0→1460), `FATO 25`/`FATO 07` (v 330, u 420→800). `dir` +1 pour les 25, −1 pour les 07 ; `thr` et `end` en u. `strip` ∈ MAIN, SEC, FATO.
 - **Points d'attente** (`W.HP`) : A2 B2 D2 E2 G2 (principale, côté nord), C2 F2 (sorties rapides), A3 B3 D3 (piste secondaire ; `node` = attente 25L côté sud, `mainNode` = attente de la principale côté sud). `W.CROSS` donne la bretelle d'en face pour une traversée.
 - **Graphe** `W.N` (nœuds) / `W.E` (arêtes `{a,b,name,kind}`), `kind` ∈ twy, apron, stand, svc, rwy, rwy2, rwyx (franchissement d'une ligne d'attente principale), rwyx2. Taxiway J à v −190 (nœuds JA…JG), liaisons parking C1 (u 960), D1 (1420), E1 (1825), F1 (vers l'aire Fox). `W.path(from, to, via, allow)` = Dijkstra avec suite ordonnée de noms d'arêtes à emprunter. `allowTaxi` (avions) et `allowVeh` (véhicules) filtrent.
 - **Postes** (`W.STANDS`) : X, Y, Z (SOL, monomoteurs / biréacteurs légers en Z), W1–W5, V1–V6 et T1–T3 (gestionnaire ; V et T repoussent), S1–S3 (hélicoptères, auto-gérés). Les postes d'une même rangée sont chaînés : on traverse X1 pour aller en X2.
-- **CTR** : polygone `W.CTR`, plafond 3200 ft, `W.inCTR(p, alt)`. Points VFR `W.PTS` : W, WA, EA, E, SA (radial/distance BST du MANEX) + `Wout`/`Eout` hors CTR. W et E sont sur la limite.
+- **CTR** : polygone `W.CTR`, plafond 3200 ft, `W.inCTR(p, alt)`. Points VFR `W.PTS` : W, WA, EA, E, SA (radial/distance LRV) + `Wout`/`Eout` hors CTR. W et E sont sur la limite.
 - **Types** `W.T` : `cat` (L/M/H/S), `vapp`, `vr`, `roll`, `climb`, `vclimb`, `taxi`, `heli`, `veh`, `eng`. `W.SID[qfu]` : SID → côté N/S. `W.SID_COORD` : SID dont le niveau se coordonne avec l'APP (MEN 1R en 25 ; MTL 1E et RETNO 1E en 07). Codes : SOL 7010–7015 (départs VFR avion), LOC 7001–7007 (arrivées/transits VFR), hélicoptères 7016–7017.
 
 ## 5. Le moteur (`sim.js`, classe `ADI.Sim`)
@@ -182,6 +182,6 @@ S.push({
 - **Content Security Policy** en `<meta>` sur chaque page : `default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; …`. Conséquences : pas de `<script>` ni `<style>` en ligne, pas d'attribut `style="…"` dans du HTML injecté (passer par `element.style` ou des classes), pas de `fetch`. Toute nouvelle page doit reprendre le même en-tête (CSP, `referrer` `no-referrer`, `fonts.css`, `sim.css`).
 - **Aucun stockage** : ni cookie, ni `localStorage`, ni `sessionStorage`, ni IndexedDB. C'est ce qui permet l'absence de bandeau de consentement. Si une sauvegarde de progression est un jour ajoutée, mettre à jour `confidentialite.html` avant (finalité, durée, effacement) ; le stockage local strictement nécessaire à une fonction demandée par l'utilisateur ne requiert pas de consentement mais doit être décrit.
 - **Synthèse vocale** : uniquement les voix `localService` (le texte ne doit pas partir vers un service en ligne). La politique de confidentialité le promet.
-- **Pages légales** : `mentions-legales.html` (éditeur non professionnel identifié par son compte GitHub, art. 6-III-2 LCEN ; hébergeur GitHub, Inc. ; avertissement « non officiel, sans lien avec l'ENAC/DGAC, pas pour un usage opérationnel » ; propriété intellectuelle ENAC et procédure de retrait), `confidentialite.html`, `credits.html` (sources, polices et licences). Mettre à jour leur date quand on les modifie. Le pied de page de l'accueil y renvoie.
-- **Droits ENAC** : ne pas recopier mot pour mot de longs passages des livrets ; réécrire. Ne jamais versionner les PDF.
+- **Pages légales** : `mentions-legales.html` (éditeur non professionnel identifié par son compte GitHub, art. 6-III-2 LCEN ; hébergeur GitHub, Inc. ; avertissement « non officiel, sans lien avec un organisme officiel, pas pour un usage opérationnel » ; aérodrome et situations fictifs, procédure de retrait), `confidentialite.html`, `credits.html` (sources, polices et licences). Mettre à jour leur date quand on les modifie. Le pied de page de l'accueil y renvoie.
+- **Droits de tiers** : ne nommer aucun organisme de formation ; le nom d'origine de l'aérodrome n'apparaît qu'en phraséologie (« Bastié ») ; ne recopier aucun passage de documents de formation ; réécrire. Ne jamais versionner de PDF.
 - **Polices** : licence SIL OFL 1.1, les fichiers `fonts/OFL-*.txt` doivent rester à côté des woff2.

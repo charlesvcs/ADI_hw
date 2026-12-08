@@ -10,6 +10,7 @@ Outil personnel de révision, **non officiel** et sans lien avec aucun organisme
 - Position SOL ou LOC au choix quand la situation s'y prête. Le simulateur tient l'autre position, l'Approche, le Chef de Tour, le BNIA, le SIV, Costes et les pilotes.
 - Mode guidé : la scène s'arrête à chaque décision qui te revient. Après ton message, tu reçois une correction (éléments manquants, paramètres faux, règles enfreintes) et le message de référence.
 - Mode libre : temps réel (×1, ×2, ×4). Le moteur de règles relève les erreurs au fil de l'eau, et le débriefing les reprend par règle.
+- Mode auto : déroulement en continu sans compositeur de phraséologie. Le simulateur gère la radio et le téléphone et écrit directement les échanges dans l'onglet Radio, tout en laissant le tableau de strips manipulable.
 
 ## Fichiers
 

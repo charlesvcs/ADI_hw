@@ -9,6 +9,7 @@ Un simulateur de tour de contrôle dans le navigateur, pour s'entraîner au degr
 - L'utilisateur tient **SOL** (Bastié Sol, 121.830, parking et taxiways jusqu'aux points d'attente de la piste principale) ou **LOC** (Bastié Tour, 120.455, pistes, FATO, taxiways entre les pistes, CTR sol–3200 ft QNH). Le simulateur tient l'autre position, l'Approche (APP), le Chef de Tour (CDT), le BNIA, Bastié Info (SIV), Costes et les pilotes.
 - **Mode guidé** : la simulation s'arrête à chaque décision qui revient au joueur ; son message est noté contre une réponse de référence.
 - **Mode libre** : temps réel ; un moteur de règles relève les erreurs ; débriefing par règle à la fin.
+- **Mode auto** : temps réel sans compositeur (`#composer` masqué) ; `Auto.run` joue aussi la position choisie (radio et téléphone écrits directement dans les onglets) et `sim.ask` répond automatiquement ; le tableau de strips reste manipulable (avec « Tableau assisté » activable).
 - Le joueur compose ses messages radio avec des **blocs de phraséologie** (ordre vérifié), téléphone via un panneau, range des **strips** sur un tableau.
 
 Choix de conception (à respecter) : guidé + libre ; messages en blocs (pas de reconnaissance vocale) ; position SOL ou LOC au choix, l'autre automatisée ; livrets prolongés jusqu'à leur fin logique + séances de synthèse. Langue de l'interface et des textes : **français** ; les pilotes étrangers parlent anglais (`lang: 'en'`).

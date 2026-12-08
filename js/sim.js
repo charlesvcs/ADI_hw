@@ -1059,7 +1059,7 @@
     /* Question posée par téléphone (APP, Chef de Tour, SIV) : le joueur répond s'il tient la position visée, sinon l'automate. */
     ask(ev) {
       const e = this.phoneIn(ev.from || 'APP', ev.text, { ask: ev.ask, cs: ev.cs, to: ev.to || 'LOC' });
-      if (e.to !== this.player) this.after(4, () => { if (!e.answered) this.answerAsk(e, ev.ask.find(o => o.ok) || ev.ask[0], 'auto'); });
+      if (e.to !== this.player || this.mode === 'auto') this.after(4, () => { if (!e.answered) this.answerAsk(e, ev.ask.find(o => o.ok) || ev.ask[0], 'auto'); });
       return e;
     }
     answerAsk(e, opt, by) {

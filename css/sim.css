@@ -165,6 +165,7 @@ svg.field, svg.radar { flex: 1; width: 100%; min-height: 0; display: block; user
 
 /* ---------- colonne de droite : tableau + compositeur ---------- */
 .side { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; background: var(--panel); }
+body[data-mode="auto"] .side { grid-template-rows: minmax(0, 1fr); }
 .board-wrap { overflow: auto; min-height: 0; padding: 8px; }
 .board-root .trays { display: grid; grid-template-columns: 1fr; gap: 4px; margin-bottom: 6px; }
 .board-root .board { display: flex; flex-direction: column; gap: 4px; }

@@ -47,8 +47,8 @@
       <dl class="cfg"><div><dt>Heure</dt><dd>${s.time.slice(0, 5)}</dd></div><div><dt>Pistes</dt><dd>${cfg.qfu === '25' ? '25R · 25L · FATO 25' : '07L · 07R · FATO 07'}</dd></div><div><dt>ATIS</dt><dd>${esc(cfg.atis)}</dd></div><div><dt>QNH</dt><dd>${cfg.qnh}</dd></div><div><dt>Vent</dt><dd>${String(cfg.wind.dir).padStart(3, '0')}° ${cfg.wind.spd} kt</dd></div><div><dt>Météo</dt><dd>${cfg.met === 'SVFR' ? 'VFR spécial · ' + cfg.vis + ' m · ' + cfg.ceiling + ' ft' : 'VMC'}</dd></div></dl>
       <p class="brief">${esc(s.brief || '')}</p>
       <div class="opt"><span>Ta position</span><div class="seg" id="segPos">${s.positions.map(p => `<button data-v="${p}" class="${p === pick.pos ? 'on' : ''}">${p === 'SOL' ? 'SOL · Bastié Sol' : 'LOC · Bastié Tour'}</button>`).join('')}</div></div>
-      <div class="opt"><span>Mode</span><div class="seg" id="segMode"><button data-v="guided" class="${pick.mode === 'guided' ? 'on' : ''}">Guidé</button><button data-v="free" class="${pick.mode === 'free' ? 'on' : ''}">Libre</button></div></div>
-      <p class="modehelp">${pick.mode === 'guided' ? 'La situation s’arrête à chaque décision : tu composes ton message, la correction s’affiche avec la règle et la phraséologie de référence.' : 'Temps réel (pause, ×2, ×4). Tu donnes tes ordres quand tu veux ; le moteur de règles relève tes erreurs, le débriefing les reprend à la fin.'}</p>
+      <div class="opt"><span>Mode</span><div class="seg" id="segMode"><button data-v="guided" class="${pick.mode === 'guided' ? 'on' : ''}">Guidé</button><button data-v="free" class="${pick.mode === 'free' ? 'on' : ''}">Libre</button><button data-v="auto" class="${pick.mode === 'auto' ? 'on' : ''}">Auto</button></div></div>
+      <p class="modehelp">${pick.mode === 'guided' ? 'La situation s’arrête à chaque décision : tu composes ton message, la correction s’affiche avec la règle et la phraséologie de référence.' : pick.mode === 'auto' ? 'Sans compositeur de phraséologie : le simulateur gère la radio et le téléphone à ta place et écrit directement les échanges dans l’onglet Radio. Tu peux suivre la scène et ranger le tableau de strips.' : 'Temps réel (pause, ×2, ×4). Tu donnes tes ordres quand tu veux ; le moteur de règles relève tes erreurs, le débriefing les reprend à la fin.'}</p>
       <button class="go" id="btnGo">Lancer la situation</button>
       <details class="howto"><summary>Comment jouer</summary>
         <ul>
@@ -78,9 +78,12 @@
     requestAnimationFrame(() => { UI.field.preset(pos === 'SOL' ? 'apron' : 'field'); UI.radar.apply(); });
     $('#board').dataset.layout = ''; $('#board').innerHTML = '';
     ['radio', 'phone', 'book', 'notes'].forEach(t => $('#log-' + t).innerHTML = '');
-    $('#scnTitle').textContent = scn.title;
+    $('#scnTitle').textContent = scn.title + (mode === 'auto' ? ' · Auto' : '');
     $('#posName').textContent = W.UNIT[pos].fr; $('#posFreq').textContent = W.UNIT[pos].f;
     document.body.dataset.pos = pos;
+    document.body.dataset.mode = mode;
+    $('#composer').hidden = mode === 'auto';
+    setTab('radio');
     // livret
     const book = $('#log-book');
     book.appendChild(el('div', 'bk-brief', `<b>${esc(scn.title)}</b><p>${esc(scn.brief || '')}</p>`));
@@ -93,7 +96,8 @@
     sim.on('end', () => finish());
     setSpeed(1); UI.paused = false; sim.paused = false; UI.running = true;
     hideBanner();
-    renderComposer(); renderPhonePane(); updateMet();
+    if (mode !== 'auto') { renderComposer(); renderPhonePane(); }
+    updateMet();
     if (mode === 'guided') showBanner(`<b>Mode guidé</b><p>${esc(scn.brief || '')}</p><p class="muted">La situation s’arrêtera dès qu’une décision te revient.</p>`, [{ l: 'Commencer', primary: true, fn: () => { hideBanner(); } }], true);
     UI.lastFrame = performance.now(); UI.acc = 0;
     if (!UI.loopOn) { UI.loopOn = true; requestAnimationFrame(loop); }
@@ -108,7 +112,10 @@
     if (!halted && !UI.ended) {
       UI.acc += dt * UI.speed; let n = 0;
       while (UI.acc >= STEP && n < 60) {
-        sim.step(STEP); A.run(sim, sim.other(sim.player)); tick(); UI.acc -= STEP; n++;
+        sim.step(STEP);
+        if (UI.mode === 'auto') A.run(sim, sim.player);
+        A.run(sim, sim.other(sim.player));
+        tick(); UI.acc -= STEP; n++;
         if (UI.guidedHold || UI.bannerModal || UI.ended) { UI.acc = 0; break; }
       }
     }
@@ -119,7 +126,8 @@
   }
   function slowRefresh() {
     if (!UI.dragging) ADI.Strips.render(UI.sim, UI.sim.player, $('#board'), UI);
-    renderHead(); updateMet(); renderPreview();
+    if (UI.mode !== 'auto') { renderHead(); renderPreview(); }
+    updateMet();
   }
   // vérifications à chaque pas de simulation
   function tick() {
@@ -158,7 +166,7 @@
     const sim = UI.sim;
     const mine = e.unit === sim.player;
     const a = sim.get(e.cs);
-    const who = e.who === 'PIL' ? (a ? (a.abbrOK ? a.abbr : a.cs) : e.cs) : (e.auto ? (e.unit === 'SOL' ? 'Bastié Sol' : 'Bastié Tour') : 'Toi');
+    const who = e.who === 'PIL' ? (a ? (a.abbrOK ? a.abbr : a.cs) : e.cs) : (e.auto || UI.mode === 'auto' ? (e.unit === 'SOL' ? 'Bastié Sol' : 'Bastié Tour') : 'Toi');
     const d = el('div', 'rl ' + (e.who === 'PIL' ? 'pil' : 'atc') + (mine ? '' : ' other') + (e.who === 'ATC' && !e.auto ? ' me' : ''),
       `<time>${G.hm(e.t)}</time><span class="u">${e.unit}</span><b>${esc(who)}</b><p>${esc(e.text)}</p>`);
     d.onclick = () => e.cs && select(e.cs);
@@ -184,10 +192,10 @@
   /* ================= TÉLÉPHONE ================= */
   function onPhone(e) {
     const sim = UI.sim;
-    const d = el('div', 'pl ' + e.dir + (e.ask && !e.answered ? ' ask' : ''));
+    const d = el('div', 'pl ' + e.dir + (e.ask && !e.answered && UI.mode !== 'auto' ? ' ask' : ''));
     const from = AG.NAMES[e.from] || e.from, to = AG.NAMES[e.to] || e.to;
     d.innerHTML = `<time>${G.hm(e.t)}</time><b>${esc(e.dir === 'in' ? from + ' → ' + to : from + ' → ' + to)}</b><p>${esc(e.text)}</p>`;
-    if (e.ask && e.dir === 'in' && e.to === sim.player) {
+    if (e.ask && e.dir === 'in' && e.to === sim.player && UI.mode !== 'auto') {
       const btns = el('div', 'askb');
       e.ask.forEach(o => { const b = el('button', null, esc(o.l)); b.onclick = () => answer(e, o, btns); btns.appendChild(b); });
       d.appendChild(btns); e._btns = btns;
@@ -277,7 +285,7 @@
   function select(cs) {
     if (UI.sel !== cs) { UI.items = []; UI.editIdx = -1; }
     UI.sel = cs;
-    renderComposer(); renderPhonePane();
+    if (UI.mode !== 'auto') { renderComposer(); renderPhonePane(); }
     ADI.Strips.render(UI.sim, UI.sim.player, $('#board'), UI);
   }
   UI.select = select;
@@ -601,9 +609,9 @@
       const tag = (e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
       if (e.key === ' ') { e.preventDefault(); togglePause(); }
-      else if (e.key === 'Enter') { e.preventDefault(); if (!UI.items.length && !$('#banner').hidden && $('#banner .primary')) $('#banner .primary').click(); else send(); }
-      else if (e.key === 'Escape') { UI.items = []; UI.editIdx = -1; renderMsg(); $('#stripEdit').hidden = true; }
-      else if (e.key === 'Backspace') { UI.items.pop(); UI.editIdx = -1; renderMsg(); }
+      else if (e.key === 'Enter' && UI.mode !== 'auto') { e.preventDefault(); if (!UI.items.length && !$('#banner').hidden && $('#banner .primary')) $('#banner .primary').click(); else send(); }
+      else if (e.key === 'Escape') { if (UI.mode !== 'auto') { UI.items = []; UI.editIdx = -1; renderMsg(); } $('#stripEdit').hidden = true; }
+      else if (e.key === 'Backspace' && UI.mode !== 'auto') { UI.items.pop(); UI.editIdx = -1; renderMsg(); }
     });
     window.addEventListener('resize', () => { if (UI.field) { UI.field.apply(); UI.radar.apply(); } });
     if (window.speechSynthesis) speechSynthesis.getVoices();

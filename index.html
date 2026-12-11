@@ -53,6 +53,26 @@
     </div>
   </header>
 
+  <div class="timeline" id="timeline" role="region" aria-label="Barre de lecture">
+    <div class="tl-btns" role="group" aria-label="Déplacement temporel">
+      <button id="btnRw60" title="Reculer de 1 min (Maj+←)">−1m</button>
+      <button id="btnRw15" title="Reculer de 15 s (←)">−15s</button>
+      <button id="btnFw15" title="Avancer de 15 s (→)">+15s</button>
+      <button id="btnFw60" title="Avancer de 1 min (Maj+→)">+1m</button>
+    </div>
+    <span class="tl-time" id="tlStart">--:--</span>
+    <div class="tl-track" id="tlTrack">
+      <div class="tl-rail">
+        <div class="tl-reached" id="tlReached"></div>
+        <div class="tl-fill" id="tlFill"></div>
+        <div class="tl-marks" id="tlMarks"></div>
+      </div>
+      <input type="range" id="tlRange" min="0" max="100" value="0" step="1" aria-label="Position temporelle dans la situation">
+      <div class="tl-tip" id="tlTip" hidden></div>
+    </div>
+    <span class="tl-time" id="tlEnd">--:--</span>
+  </div>
+
   <main class="grid">
     <section class="views">
       <div class="view v-field">

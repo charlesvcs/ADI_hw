@@ -400,7 +400,7 @@
     if (!props.length) { sim._autoNext[unit] = sim.t + 1; return; }
     const p = props[0];
     exec(sim, unit, p);
-    sim._autoNext[unit] = sim.t + 2.5 + Math.random() * 1.5;
+    sim._autoNext[unit] = sim.t + 2.5 + (sim.rand ? sim.rand() : Math.random()) * 1.5;
   }
   // drapeaux posés quand une action téléphonique est faite (par l'automate ou par le joueur)
   function markPhone(sim, a, k, data, to) {
@@ -424,7 +424,7 @@
       if (p.items.some(i => i.k === 'askCopy')) a.copyAsked = true;
       if (p.items.some(i => i.k === 'amended')) a.amendAsked = true;
       if (p.after) p.after(a);
-      sim.transmit(unit, p.cs, p.items, { full: p.full });
+      sim.transmit(unit, p.cs, p.items, { full: p.full, auto: true });
       if (p.items.some(i => i.k === 'sid')) a.lastRb = null;
     }
   }

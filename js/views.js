@@ -199,6 +199,15 @@
       g.appendChild(mk('text', { x: c.x, y: c.y - 20.3 * NM, class: 'r-ptl dim', 'data-fs': 11, 'text-anchor': 'middle' }, 'N'));
       this.apply();
     }
+    clearHistory() { this.hist = {}; }
+    sampleHistory(sim) {
+      for (const a of sim.ac) {
+        if (a.gone || a.onGround || !a.tx || a.alt < 30 || a.ph === 'hover') continue;
+        if (a.ph === 'pre' && !a.called && G.dist(a.pos, W.VOR) > 25 * NM) continue;
+        const H = this.hist[a.cs] = this.hist[a.cs] || [];
+        if (H.lastT == null || sim.t - H.lastT >= 4) { H.push(this.ne(a.pos)); H.lastT = sim.t; if (H.length > 6) H.shift(); }
+      }
+    }
     update(sim) {
       this.r4088.style.display = sim.cfg.r4088 ? '' : 'none'; this.r4088l.style.display = sim.cfg.r4088 ? '' : 'none';
       this.static.querySelectorAll('.r-18').forEach(e => e.style.display = sim.cfg.met === 'SVFR' ? '' : 'none');
@@ -215,11 +224,12 @@
           [t._h, t._v, t._p, t._l, t._t].forEach(x => t.appendChild(x));
           t.addEventListener('click', () => this.ui && this.ui.select(a.cs));
           this.dyn.appendChild(t); this.tracks[a.cs] = t;
-          this.hist[a.cs] = [];
+          if (!this.hist[a.cs]) this.hist[a.cs] = [];
         }
         const p = this.ne(a.pos), k = this.k;
-        const H = this.hist[a.cs];
-        if (!H.lastT || sim.t - H.lastT >= 4) { H.push(p); H.lastT = sim.t; if (H.length > 6) H.shift(); }
+        const H = this.hist[a.cs] = this.hist[a.cs] || [];
+        if (H.lastT != null && (sim.t < H.lastT || sim.t - H.lastT > 20)) { H.length = 0; H.lastT = null; }
+        if (H.lastT == null || sim.t - H.lastT >= 4) { H.push(p); H.lastT = sim.t; if (H.length > 6) H.shift(); }
         t._h.innerHTML = H.map(q => `<circle cx="${q.x}" cy="${q.y}" r="${1.6 * k}"/>`).join('');
         const s = 4.5 * k;
         t._p.setAttribute('x', p.x - s); t._p.setAttribute('y', p.y - s); t._p.setAttribute('width', 2 * s); t._p.setAttribute('height', 2 * s);

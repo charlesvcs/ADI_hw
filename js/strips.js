@@ -72,9 +72,9 @@
     for (const a of sim.ac) {
       const st = a.strip; if (!st || !st.visible) continue;
       // les positions automatiques rangent leurs strips elles-mêmes
-      if (st.unit !== sim.player || sim.assistStrips) {
+      if (st.unit !== sim.player || sim.assistStrips || sim._autoPlayer) {
         const e = expected(sim, a, st.unit); if (e && st.zone !== e && st.zone !== 'recu' || (st.zone === 'recu' && st.unit !== sim.player)) { st.zone = e || st.zone; st.order = ++sim.stripSeq; }
-        if (st.unit === sim.player && sim.assistStrips && st.zone === 'recu') { st.zone = expected(sim, a, st.unit) || 'att'; }
+        if (st.unit === sim.player && (sim.assistStrips || sim._autoPlayer) && st.zone === 'recu') { st.zone = expected(sim, a, st.unit) || 'att'; }
         autoFill(sim, a);
         continue;
       }
@@ -118,13 +118,15 @@
         d.addEventListener('dragleave', () => d.classList.remove('over'));
         d.addEventListener('drop', e => {
           e.preventDefault(); d.classList.remove('over');
-          const cs = e.dataTransfer.getData('text/cs'); const a = sim.get(cs); if (!a) return;
+          const curSim = (ui && ui.sim) || sim;
+          const cs = e.dataTransfer.getData('text/cs'); const a = curSim.get(cs); if (!a) return;
           a.strip.zone = z.id;
           // ordre : position verticale de dépôt
           const kids = [...body.children]; let ord = null;
-          for (const k of kids) { const r = k.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { const o = sim.get(k.dataset.cs); ord = o ? o.strip.order - 0.5 : null; break; } }
-          a.strip.order = ord != null ? ord : ++sim.stripSeq;
-          renumber(sim, z.id);
+          for (const k of kids) { const r = k.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { const o = curSim.get(k.dataset.cs); ord = o ? o.strip.order - 0.5 : null; break; } }
+          a.strip.order = ord != null ? ord : ++curSim.stripSeq;
+          renumber(curSim, z.id);
+          if (ui && ui.onStripMove) ui.onStripMove(cs, z.id, a.strip.order);
           ui && ui.refreshStrips();
         });
       });

@@ -11,6 +11,7 @@ Outil personnel de révision, **non officiel** et sans lien avec aucun organisme
 - Mode guidé : la scène s'arrête à chaque décision qui te revient. Après ton message, tu reçois une correction (éléments manquants, paramètres faux, règles enfreintes) et le message de référence.
 - Mode libre : temps réel (×1, ×2, ×4). Le moteur de règles relève les erreurs au fil de l'eau, et le débriefing les reprend par règle.
 - Mode auto : déroulement en continu sans compositeur de phraséologie. Le simulateur gère la radio et le téléphone et écrit directement les échanges dans l'onglet Radio, tout en laissant le tableau de strips manipulable. Une option « Masquer phraséo » permet de flouter la phraséologie du contrôleur et les collationnements pilotes (révélables au clic) et de couper la voix sur les collationnements pour s'entraîner à l'oral.
+- Barre de lecture : permet de revenir en arrière (rejeu déterministe) ou d'avancer dans le futur (curseur, boutons `−1m` / `−15s` / `+15s` / `+1m`, touches `←` / `→` et `Maj+←` / `Maj+→`), dans tous les modes.
 
 ## Fichiers
 

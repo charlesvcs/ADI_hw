@@ -23,12 +23,21 @@
       this.paused = false;
       this.seq = 0;
       this.stripSeq = 0;
+      this._seed = (opt.seed != null ? opt.seed : hashSeed((scn.id || 'scn') + '|' + this.player)) >>> 0;
+      this._autoPlayer = false;
+      this.glideAlarmOn = false;
       (scn.traffic || []).forEach(s => { if (s.spawnT && G.parseT(s.spawnT) > this.t) this.at(G.parseT(s.spawnT), () => this.spawn(s)); else this.spawn(s); });
       // réponses de référence scénarisées (cas que l'automate ne sait pas résoudre seul)
       this.expect = (scn.expect || []).map(x => Object.assign({}, x, { tt: G.parseT(x.t), done: false }));
       (scn.events || []).filter(ev => !ev.onlyFor || ev.onlyFor === this.player).forEach(ev => this.at(G.parseT(ev.t), () => this.event(ev)));
     }
     // --- événements ---
+    rand() {
+      let t = (this._seed = (this._seed + 0x6D2B79F5) >>> 0);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
     on(e, f) { (this.L[e] = this.L[e] || []).push(f); }
     emit(e, d) { (this.L[e] || []).forEach(f => { try { f(d); } catch (x) { console.error(x); } }); }
     at(t, fn) { this.sched.push({ t, fn, id: ++this.seq }); }
@@ -42,17 +51,17 @@
       unit = unit || this.player;
       const key = code + '|' + (cs || '') + '|' + text;
       if (this.issues.some(i => i.key === key && this.t - i.t < 60)) return;
-      const it = { t: this.t, sev, code, text, cs, unit, rule, key, mine: unit === this.player };
+      const it = { t: this.t, sev, code, text, cs, unit, rule, key, mine: unit === this.player && !this._autoPlayer, _seq: ++this.seq };
       this.issues.push(it);
       this.emit('issue', it);
     }
-    note(text, kind) { const n = { t: this.t, text, kind: kind || 'info' }; this.notes.push(n); this.emit('note', n); }
+    note(text, kind) { const n = { t: this.t, text, kind: kind || 'info', _seq: ++this.seq }; this.notes.push(n); this.emit('note', n); }
 
     event(ev) {
       const c = this.cfg;
       switch (ev.do) {
         case 'r4088': c.r4088 = ev.on; this.note(ev.on ? 'Zone R4088 active (IHM + Chef de Tour) : le SID ATN n’est plus disponible.' : 'Zone R4088 désactivée.', 'cdt'); this.phoneIn('CDT', ev.on ? 'Chef de Tour : la R4088 est active.' : 'Chef de Tour : fin d’activité R4088.'); break;
-        case 'glide': c.glide = ev.ok; this.note(ev.ok ? 'Voyant GLIDE repassé au vert (attendre la confirmation de la maintenance).' : 'ALARME : panne de GLIDE 25R.', ev.ok ? 'info' : 'alarm'); this.emit('alarm', { kind: 'glide', ok: ev.ok }); break;
+        case 'glide': c.glide = ev.ok; this.glideAlarmOn = !ev.ok; this.note(ev.ok ? 'Voyant GLIDE repassé au vert (attendre la confirmation de la maintenance).' : 'ALARME : panne de GLIDE 25R.', ev.ok ? 'info' : 'alarm'); this.emit('alarm', { kind: 'glide', ok: ev.ok }); break;
         case 'glideConfirm': c.glideConfirmed = true; this.phoneIn('CDT', 'Chef de Tour : la maintenance confirme que le glide est opérationnel.'); break;
         case 'cfg': Object.assign(c, ev.set); if (ev.text) this.phoneIn('CDT', ev.text); this.emit('cfg', c); break;
         case 'note': this.note(ev.text, ev.kind); break;
@@ -325,7 +334,7 @@
       // contrôles réglementaires
       const iss = ADI.Rules ? ADI.Rules.check(this, unit, a, items, o) : [];
       if (!o.silent) iss.forEach(i => this.issue(i.sev, i.code, i.text, cs, unit, i.rule));
-      const e = { t: this.t, unit, who: 'ATC', cs, text, items: JSON.parse(JSON.stringify(items)), auto: unit !== this.player };
+      const e = { t: this.t, unit, who: 'ATC', cs, text, items: JSON.parse(JSON.stringify(items)), auto: unit !== this.player || !!o.auto };
       this.radio.push(e);
       this.emit('radio', e);
       this.chan[unit] && (this.chan[unit].busy = Math.max(this.chan[unit].busy, this.t + 1 + text.split(' ').length * 0.25));
@@ -344,7 +353,7 @@
     }
     readbackLater(a, unit, items) {
       const txt = P.readback(this, unit, a, items);
-      if (txt) this.after(1.2 + Math.random() * 1.2, () => this.pilotSay(a, 'readback', txt, { unit, await: false }));
+      if (txt) this.after(1.2 + this.rand() * 1.2, () => this.pilotSay(a, 'readback', txt, { unit, await: false }));
     }
 
     // --- application des instructions ---
@@ -373,7 +382,7 @@
       if (has('unable') && a.climbDenied) a.climbDenTold = true;
       if (has('callback') && a.afil) a.afilCbk = true;
       if (has('metar')) a.metarGiven = true;
-      if (has('reportCopy')) this.after(6 + Math.random() * 6, () => this.pilotSay(a, 'readyCopy', a.lang === 'en' ? `${a.rt}, ready to copy` : `${a.rt}, prêt à copier`));
+      if (has('reportCopy')) this.after(6 + this.rand() * 6, () => this.pilotSay(a, 'readyCopy', a.lang === 'en' ? `${a.rt}, ready to copy` : `${a.rt}, prêt à copier`));
       if (has('askCopy') || has('amended')) { rb = false; this.after(2, () => this.pilotSay(a, 'readyCopy', a.lang === 'en' ? `Ready to copy, ${a.rt}` : `Prêt à copier, ${a.rt}`)); }
       if (has('sid')) { a.clr.sid = has('sid').sid; a.sidGiven = a.clr.sid; a.sid = a.clr.sid; }
       if (has('fl')) { a.clr.fl = has('fl').fl; if (a.rbErr && a.rbErr.k === 'fl' && a.rbErr.active && has('negative')) a.rbErr.active = false; }
@@ -384,7 +393,7 @@
       if (has('reportTaxi')) {
         a.clr.reportTaxi = true;
         if (a.ph === 'stand' && a.kind === 'dep' && !a.heli) {
-          const tt = Math.max(this.t + 30 + Math.random() * 15, a.taxiAt ? G.parseT(a.taxiAt) : 0);
+          const tt = Math.max(this.t + 30 + this.rand() * 15, a.taxiAt ? G.parseT(a.taxiAt) : 0);
           this.at(tt, () => { if (a.ph === 'stand' && !a.clr.taxi) { const r = a.req && a.req.inter; this.pilotSay(a, 'taxiReq', r ? (a.lang === 'en' ? `${a.spokenCs}, request departure from runway ${a.req.rwy}, intersection ${a.req.inter}` : `${a.spokenCs}, demande départ à partir piste ${a.req.rwy}, intersection ${a.req.inter}`) : (a.lang === 'en' ? `${a.spokenCs}, request taxi` : `${a.spokenCs}, demande roulage`)); } });
         }
       }
@@ -419,7 +428,7 @@
         const askSight = has('report') && has('report').pt === 'en vue';
         if (t && (!a.onGround || askSight) && !a.noSight) {
           const o = this.get(t); const tn = o ? P.typeName(o) : '';
-          this.after(askSight ? 4 + Math.random() * 3 : 2, () => this.pilotSay(a, 'readback', a.lang === 'en' ? `${askSight && tn ? tn : 'Traffic'} in sight, ${a.spokenCs}` : `${askSight && tn ? tn : 'Trafic'} en vue, ${a.spokenCs}`, { unit, await: false, sight: t }));
+          this.after(askSight ? 4 + this.rand() * 3 : 2, () => this.pilotSay(a, 'readback', a.lang === 'en' ? `${askSight && tn ? tn : 'Traffic'} in sight, ${a.spokenCs}` : `${askSight && tn ? tn : 'Trafic'} en vue, ${a.spokenCs}`, { unit, await: false, sight: t }));
           if (askSight) rb = false;
         }
       }
@@ -458,7 +467,7 @@
         const u2 = has('contact').unit; a.freq = u2; a.handedTo = u2; a.times.transfer = this.t;
         if (u2 === 'LOC' || u2 === 'SOL') { a.handed = true; this.handover(a, unit, u2); }
         if (u2 === 'APP') { a.transferredApp = true; a.times.last = this.t; }
-        if (u2 === 'SOL' && a.kind === 'arr') { a.stripToSol = true; this.after(4 + Math.random() * 3, () => this.pilotSay(a, 'standReq', a.lang === 'en' ? `Bastié Ground, ${a.rt}, good afternoon, runway vacated, request taxi to stand` : `Bastié Sol, ${a.rt}, bonjour, piste dégagée, demande roulage poste`)); }
+        if (u2 === 'SOL' && a.kind === 'arr') { a.stripToSol = true; this.after(4 + this.rand() * 3, () => this.pilotSay(a, 'standReq', a.lang === 'en' ? `Bastié Ground, ${a.rt}, good afternoon, runway vacated, request taxi to stand` : `Bastié Sol, ${a.rt}, bonjour, piste dégagée, demande roulage poste`)); }
       }
       if (rb && !a.radioFail) this.readbackLater(a, unit, items);
       this.emit('applied', { a, unit, items });
@@ -691,7 +700,7 @@
       if (a.ph === 'crossing') {
         a.ph = 'hp'; a.m = 'still'; a.atHP = a.crossTo; a.atHP0 = a.crossTo; a.crossVacated = false;
         if (a.kind === 'dep') {
-          const dl = a.crossReadyDelay != null ? a.crossReadyDelay : a.rep.ready ? 8 + Math.random() * 10 : 15;
+          const dl = a.crossReadyDelay != null ? a.crossReadyDelay : a.rep.ready ? 8 + this.rand() * 10 : 15;
           a.readyAt = this.t + dl;
         } else {
           // arrivée VFR revenue côté nord
@@ -906,7 +915,7 @@
       // appel au LOC une fois au point d'attente
       if (a.callLocWhenHP && a.freq === 'LOC' && (a.ph === 'hp') && !a.locCalled) {
         a.locCalled = true; a.callLocWhenHP = false;
-        this.after(3 + Math.random() * 3, () => this.callLocAtHP(a));
+        this.after(3 + this.rand() * 3, () => this.callLocAtHP(a));
       }
       if (a.preHanded && !a.locCalled && a.callT != null && t >= a.callT) { a.locCalled = true; this.callLocAtHP(a); }
       // prêt après traversée
@@ -1059,7 +1068,7 @@
     /* Question posée par téléphone (APP, Chef de Tour, SIV) : le joueur répond s'il tient la position visée, sinon l'automate. */
     ask(ev) {
       const e = this.phoneIn(ev.from || 'APP', ev.text, { ask: ev.ask, cs: ev.cs, to: ev.to || 'LOC' });
-      if (e.to !== this.player || this.mode === 'auto') this.after(4, () => { if (!e.answered) this.answerAsk(e, ev.ask.find(o => o.ok) || ev.ask[0], 'auto'); });
+      if (e.to !== this.player || this.mode === 'auto' || this._autoPlayer) this.after(4, () => { if (!e.answered) this.answerAsk(e, ev.ask.find(o => o.ok) || ev.ask[0], 'auto'); });
       return e;
     }
     answerAsk(e, opt, by) {
@@ -1078,6 +1087,7 @@
     }
   }
 
+  function hashSeed(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h || 1; }
   function turnTo(h, want, maxd) { const d = G.angNorm(want - h); return h + Math.max(-maxd, Math.min(maxd, d)); }
   function abbrev(cs, rt) {
     if (/^[A-Z]{5}$/.test(cs)) return cs[0] + '-' + cs.slice(3); // FGCMP → F-MP

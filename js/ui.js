@@ -8,9 +8,9 @@
 
   const UI = {
     sim: null, scn: null, sel: null, speed: 1, items: [], editIdx: -1, group: null,
-    mode: 'guided', paused: false, guidedHold: null, seen: {}, cooldown: 0,
+    mode: 'guided', paused: false, guidedHold: null, seen: {}, seenCalls: {}, cooldown: 0,
     grades: [], hintsUsed: 0, solUsed: 0, field: null, radar: null, unread: { phone: 0, notes: 0 }, tab: 'radio',
-    lastProactive: 0, ended: false
+    lastProactive: 0, ended: false, tl: null, _replaying: false
   };
   window.ADI.UI = UI;
 
@@ -21,6 +21,8 @@
     $('#app').hidden = true; $('#home').hidden = false;
     document.body.classList.remove('mask-phraseo');
     if (window.speechSynthesis) speechSynthesis.cancel();
+    if (UI.tl && UI.tl.scrubTimer) clearTimeout(UI.tl.scrubTimer);
+    UI.tl = null;
     if (UI.sim) { UI.sim.paused = true; UI.running = false; }
     const list = $('#scnList'); list.innerHTML = '';
     const groups = {};
@@ -59,7 +61,7 @@
           <li>Les pilotes collationnent : écoute-les. Un collationnement faux se corrige par « Négatif » suivi de l’élément exact.</li>
           <li>Onglet Téléphone du compositeur : Approche, Chef de Tour, BNIA, SIV, Costes et coordinations SOL / LOC.</li>
           <li>Range les strips en les glissant dans les zones du tableau (ou coche « Tableau assisté »). Double-clic sur un strip pour écrire dans les cases.</li>
-          <li><kbd>Espace</kbd> : pause. Molette : zoom. Les vues se déplacent à la souris.</li>
+          <li><kbd>Espace</kbd> : pause. <kbd>←</kbd> / <kbd>→</kbd> (ou la barre de lecture) : reculer ou avancer dans le temps. Molette : zoom. Les vues se déplacent à la souris.</li>
         </ul>
       </details>`;
     d.querySelectorAll('#segPos button').forEach(b => b.onclick = () => { pick.pos = b.dataset.v; detail(); });
@@ -69,19 +71,37 @@
   }
 
   /* ================= DÉMARRAGE ================= */
+  function attachSimEvents(sim) {
+    sim.on('radio', onRadio);
+    sim.on('phone', onPhone);
+    sim.on('issue', onIssue);
+    sim.on('note', n => { if (!UI._replaying) addNote(n.text, n.kind, null, null, n.t, true); });
+    sim.on('alarm', a => { if (!UI._replaying) showAlarm(a); });
+    sim.on('end', () => { if (!UI._replaying) finish(); });
+  }
   function start(scn, pos, mode) {
     $('#home').hidden = true; $('#app').hidden = false;
-    UI.scn = scn; UI.mode = mode; UI.sel = null; UI.items = []; UI.editIdx = -1; UI.seen = {}; UI.grades = []; UI.hintsUsed = 0; UI.solUsed = 0; UI.ended = false; UI.guidedHold = null; UI.cooldown = 0; UI.unread = { phone: 0, notes: 0 };
+    UI.scn = scn; UI.mode = mode; UI.sel = null; UI.items = []; UI.editIdx = -1; UI.seen = {}; UI.seenCalls = {}; UI.grades = []; UI.hintsUsed = 0; UI.solUsed = 0; UI.ended = false; UI.guidedHold = null; UI.cooldown = 0; UI.unread = { phone: 0, notes: 0 }; UI._replaying = false;
     const sim = UI.sim = new ADI.Sim(scn, { player: pos, mode });
     sim.assistStrips = $('#optAssist').checked;
     UI.group = pos === 'SOL' ? 'sol' : 'loc';
     UI.stepsShown = 0;
+    const t0 = sim.t0, tEnd = scn.end ? G.parseT(scn.end) : t0 + 900;
+    UI.tl = {
+      t0, tEnd, dur: Math.max(1, Math.round(tEnd - t0)),
+      totalSteps: Math.max(1, Math.round((tEnd - t0) / STEP)),
+      step: 0, maxStep: 0, actions: [], autoRanges: [],
+      initAssist: sim.assistStrips,
+      scrubbing: false, wasPaused: false, scrubTimer: null
+    };
+    initTimeline();
     // vues (recréées à chaque lancement)
     ['#field', '#radar'].forEach(s => { $(s).innerHTML = ''; });
     UI.field = new ADI.Views.Field($('#field'), UI); UI.radar = new ADI.Views.Radar($('#radar'), UI);
     requestAnimationFrame(() => { UI.field.preset(pos === 'SOL' ? 'apron' : 'field'); UI.radar.apply(); });
     $('#board').dataset.layout = ''; $('#board').innerHTML = '';
     ['radio', 'phone', 'book', 'notes'].forEach(t => $('#log-' + t).innerHTML = '');
+    $('#alarm').hidden = true; $('#modal').hidden = true; $('#stripEdit').hidden = true;
     $('#scnTitle').textContent = scn.title + (mode === 'auto' ? ' · Auto' : '');
     $('#posName').textContent = W.UNIT[pos].fr; $('#posFreq').textContent = W.UNIT[pos].f;
     document.body.dataset.pos = pos;
@@ -96,19 +116,273 @@
     const book = $('#log-book');
     book.appendChild(el('div', 'bk-brief', `<b>${esc(scn.title)}</b><p>${esc(scn.brief || '')}</p>`));
     // événements du moteur
-    sim.on('radio', onRadio);
-    sim.on('phone', onPhone);
-    sim.on('issue', onIssue);
-    sim.on('note', n => addNote(n.text, n.kind));
-    sim.on('alarm', a => showAlarm(a));
-    sim.on('end', () => finish());
-    setSpeed(1); UI.paused = false; sim.paused = false; UI.running = true;
+    attachSimEvents(sim);
+    setSpeed(1); setPaused(false); sim.paused = false; UI.running = true;
     hideBanner();
     if (mode !== 'auto') { renderComposer(); renderPhonePane(); }
     updateMet();
+    $('#clock').textContent = sim.hm();
+    updateTimeline();
     if (mode === 'guided') showBanner(`<b>Mode guidé</b><p>${esc(scn.brief || '')}</p><p class="muted">La situation s’arrêtera dès qu’une décision te revient.</p>`, [{ l: 'Commencer', primary: true, fn: () => { hideBanner(); } }], true);
     UI.lastFrame = performance.now(); UI.acc = 0;
     if (!UI.loopOn) { UI.loopOn = true; requestAnimationFrame(loop); }
+  }
+
+  /* ================= BARRE DE LECTURE & VOYAGE TEMPOREL ================= */
+  function inAutoRange(ranges, k) {
+    for (let i = 0; i < ranges.length; i++) if (k >= ranges[i].from && k <= ranges[i].to) return true;
+    return false;
+  }
+  function addAutoRange(ranges, from, to) {
+    if (from > to) return;
+    if (ranges.length && ranges[ranges.length - 1].to >= from - 1) ranges[ranges.length - 1].to = Math.max(ranges[ranges.length - 1].to, to);
+    else ranges.push({ from, to });
+  }
+  function truncateFuture(step) {
+    const tl = UI.tl; if (!tl || step >= tl.maxStep) return;
+    tl.actions = tl.actions.filter(a => a.step <= step);
+    tl.autoRanges = tl.autoRanges.filter(r => r.from <= step).map(r => ({ from: r.from, to: Math.min(r.to, step) }));
+    tl.maxStep = step;
+  }
+  function recordAction(act) {
+    const tl = UI.tl; if (!tl || UI._replaying) return null;
+    if (tl.step < tl.maxStep) truncateFuture(tl.step);
+    const entry = Object.assign({ step: tl.step }, act);
+    tl.actions.push(entry);
+    return entry;
+  }
+  function recordStripEdit(cs) {
+    const tl = UI.tl, a = UI.sim && UI.sim.get(cs);
+    if (!tl || !a || !a.strip || UI._replaying) return;
+    if (tl.step < tl.maxStep) truncateFuture(tl.step);
+    const st = a.strip;
+    const data = { step: tl.step, kind: 'stripEdit', cs, c1: st.c1, c2: st.c2, c3: st.c3, c4: st.c4, coord: JSON.parse(JSON.stringify(st.coord || [])) };
+    const last = tl.actions[tl.actions.length - 1];
+    if (last && last.kind === 'stripEdit' && last.step === tl.step && last.cs === cs) Object.assign(last, data);
+    else tl.actions.push(data);
+  }
+  function stepOnce(sim, forceAutoPlayer) {
+    sim._autoPlayer = !!forceAutoPlayer;
+    sim.step(STEP);
+    if (UI.mode === 'auto' || forceAutoPlayer) {
+      A.run(sim, sim.player);
+      if (forceAutoPlayer) {
+        for (let i = 0; i < sim.phoneLog.length; i++) {
+          const p = sim.phoneLog[i];
+          if (p.ask && !p.answered && p.dir === 'in' && p.to === sim.player && sim.t - p.t >= 3) {
+            sim.answerAsk(p, p.ask.find(o => o.ok) || p.ask[0], 'auto');
+          }
+        }
+      }
+    }
+    A.run(sim, sim.other(sim.player));
+    sim._autoPlayer = false;
+  }
+  function applyRecordedAction(sim, act) {
+    switch (act.kind) {
+      case 'radio': {
+        sim.transmit(sim.player, act.cs, JSON.parse(JSON.stringify(act.items)), { full: act.full });
+        if (act.grade) UI.grades.push(Object.assign({}, act.grade));
+        break;
+      }
+      case 'phone': {
+        const a = act.cs && sim.get(act.cs);
+        const data = JSON.parse(JSON.stringify(act.data));
+        A.markPhone(sim, a, act.phoneKind, data, act.to);
+        sim.phone(sim.player, act.to, act.phoneKind, data, data.txt);
+        if (act.expectIdx != null && sim.expect[act.expectIdx]) sim.expect[act.expectIdx].done = true;
+        if (act.grade) UI.grades.push(Object.assign({}, act.grade));
+        break;
+      }
+      case 'answerAsk': {
+        const e = sim.phoneLog[act.phoneIdx];
+        if (e && e.ask && !e.answered && e.ask[act.optIdx]) sim.answerAsk(e, e.ask[act.optIdx], 'player');
+        if (act.grade) UI.grades.push(Object.assign({}, act.grade));
+        break;
+      }
+      case 'stripMove': {
+        const a = sim.get(act.cs);
+        if (a && a.strip) { a.strip.zone = act.zone; a.strip.order = act.order; sim.stripSeq = Math.max(sim.stripSeq, act.order + 1); }
+        break;
+      }
+      case 'stripEdit': {
+        const a = sim.get(act.cs);
+        if (a && a.strip) { a.strip.c1 = act.c1; a.strip.c2 = act.c2; a.strip.c3 = act.c3; a.strip.c4 = act.c4; a.strip.coord = JSON.parse(JSON.stringify(act.coord || [])); }
+        break;
+      }
+      case 'assist': sim.assistStrips = !!act.on; break;
+      case 'alarmAck': sim.glideAlarmOn = false; sim.note('Alarme GLIDE acquittée : préviens le Chef de Tour et les IFR sur l’ILS.', 'info'); break;
+      case 'guidedSkip':
+        if (act.grade) UI.grades.push(Object.assign({}, act.grade));
+        if (act.callKey) UI.seenCalls[act.callKey] = true;
+        if (act.seenKey) UI.seen[act.seenKey] = sim.t;
+        break;
+    }
+  }
+  function applyActionsAtStep(sim, k) {
+    const acts = UI.tl && UI.tl.actions; if (!acts || !acts.length) return;
+    for (let i = 0; i < acts.length; i++) if (acts[i].step === k) applyRecordedAction(sim, acts[i]);
+  }
+  function seekTo(targetStep, opts) {
+    opts = opts || {};
+    const tl = UI.tl; if (!tl || !UI.sim) return;
+    targetStep = Math.max(0, Math.min(tl.totalSteps, Math.round(targetStep)));
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    hideBanner(); UI.guidedHold = null; $('#stripEdit').hidden = true;
+    if (targetStep < tl.totalSteps) { $('#modal').hidden = true; UI.ended = false; }
+    if (targetStep === tl.step && !opts.force) { updateTimeline(); return; }
+
+    UI._replaying = true; UI.acc = 0;
+    const byStep = {};
+    for (let i = 0; i < tl.actions.length; i++) {
+      const a = tl.actions[i];
+      if (a.step <= targetStep) (byStep[a.step] = byStep[a.step] || []).push(a);
+    }
+
+    if (targetStep > tl.step) {
+      // Avance dans le temps (historique enregistré ou futur simulé automatiquement)
+      if (targetStep > tl.maxStep && UI.mode !== 'auto') addAutoRange(tl.autoRanges, tl.maxStep + 1, targetStep);
+      if (targetStep - tl.step > 96) UI.radar.clearHistory();
+      const sim = UI.sim;
+      for (let k = tl.step + 1; k <= targetStep; k++) {
+        const forceAuto = UI.mode !== 'auto' && inAutoRange(tl.autoRanges, k);
+        stepOnce(sim, forceAuto);
+        if (byStep[k]) byStep[k].forEach(a => applyRecordedAction(sim, a));
+        if (targetStep - k <= 96 && (targetStep - k) % 16 === 0) UI.radar.sampleHistory(sim);
+      }
+      tl.step = targetStep;
+      if (targetStep > tl.maxStep) tl.maxStep = targetStep;
+    } else {
+      // Retour en arrière : rejeu déterministe depuis t0
+      const player = UI.sim.player;
+      const sim = UI.sim = new ADI.Sim(UI.scn, { player, mode: UI.mode });
+      sim.assistStrips = tl.initAssist;
+      attachSimEvents(sim);
+      UI.grades = []; UI.seen = {}; UI.seenCalls = {}; UI.cooldown = 0;
+      UI.radar.clearHistory();
+      if (byStep[0]) byStep[0].forEach(a => applyRecordedAction(sim, a));
+      for (let k = 1; k <= targetStep; k++) {
+        const forceAuto = UI.mode !== 'auto' && inAutoRange(tl.autoRanges, k);
+        stepOnce(sim, forceAuto);
+        if (byStep[k]) byStep[k].forEach(a => applyRecordedAction(sim, a));
+        if (targetStep - k <= 96 && (targetStep - k) % 16 === 0) UI.radar.sampleHistory(sim);
+      }
+      tl.step = targetStep;
+      $('#optAssist').checked = !!sim.assistStrips;
+    }
+
+    UI._replaying = false;
+    UI.lastProactive = UI.sim.t - 1;
+    syncUI();
+    if (!opts.preview && UI.mode === 'guided' && !UI.paused && !UI.ended) checkGuidedPending();
+  }
+  function checkGuidedPending() {
+    const sim = UI.sim; if (!sim || UI.guidedHold || UI.ended) return;
+    // Question téléphonique en attente
+    const ask = sim.phoneLog.find(e => e.ask && !e.answered && e.dir === 'in' && e.to === sim.player);
+    if (ask) { holdFor({ why: 'ask', e: ask }); return; }
+    // Pilote en attente de réponse
+    const a = sim.ac.find(x => !x.gone && x.awaiting && x.awaiting.unit === sim.player && !UI.seenCalls[x.cs + '|' + x.awaiting.t]);
+    if (a) {
+      UI.seenCalls[a.cs + '|' + a.awaiting.t] = true;
+      holdFor({ cs: a.cs, why: 'call', intent: a.awaiting.intent, text: a.lastSay || '', callKey: a.cs + '|' + a.awaiting.t });
+    }
+  }
+  function syncUI() {
+    const sim = UI.sim, scn = UI.scn; if (!sim || !scn) return;
+    // Radio
+    const rLog = $('#log-radio'); rLog.innerHTML = '';
+    const rSlice = sim.radio.slice(-400);
+    for (let i = 0; i < rSlice.length; i++) renderRadioEntry(rSlice[i], false);
+    rLog.scrollTop = 1e9;
+    // Téléphone
+    const pLog = $('#log-phone'); pLog.innerHTML = '';
+    const pSlice = sim.phoneLog.slice(-400);
+    for (let i = 0; i < pSlice.length; i++) renderPhoneEntry(pSlice[i], false);
+    pLog.scrollTop = 1e9;
+    // Livret
+    const book = $('#log-book'); book.innerHTML = '';
+    book.appendChild(el('div', 'bk-brief', `<b>${esc(scn.title)}</b><p>${esc(scn.brief || '')}</p>`));
+    const steps = scn.steps || [];
+    UI.stepsShown = 0;
+    while (UI.stepsShown < steps.length && sim.t >= G.parseT(steps[UI.stepsShown].t)) {
+      const st = steps[UI.stepsShown++];
+      book.appendChild(el('div', 'bk-step', `<time>${G.hm(G.parseT(st.t)).slice(0, 5)}</time><p>${esc(st.text)}</p>`));
+    }
+    book.scrollTop = 1e9;
+    // Remarques
+    const nLog = $('#log-notes'); nLog.innerHTML = '';
+    const merged = sim.notes.map(n => ({ t: n.t, seq: n._seq || 0, text: n.text, kind: n.kind }))
+      .concat(sim.issues.filter(i => i.mine).map(i => ({ t: i.t, seq: i._seq || 0, text: i.text, kind: i.sev, rule: i.rule, cs: i.cs })))
+      .sort((a, b) => a.t - b.t || a.seq - b.seq);
+    for (let i = 0; i < merged.length; i++) addNote(merged[i].text, merged[i].kind, merged[i].rule, merged[i].cs, merged[i].t, false);
+    nLog.scrollTop = 1e9;
+    // Badges non lus
+    UI.unread = { phone: 0, notes: 0 };
+    ['#phoneBadge', '#noteBadge'].forEach(s => { const b = $(s); if (b) b.textContent = ''; });
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('flash'));
+    // Alarme glide
+    showAlarm({ kind: 'glide', ok: !sim.glideAlarmOn });
+    // Sélection & compositeur
+    if (UI.sel && !sim.get(UI.sel)) { UI.sel = null; UI.items = []; UI.editIdx = -1; }
+    $('#cHead').dataset.key = ''; $('#cPreview').dataset.k = '';
+    if (UI.mode !== 'auto') { renderComposer(); renderPhonePane(); }
+    // Vues, strips, météo, barre de lecture
+    UI.field.update(sim); UI.radar.update(sim);
+    ADI.Strips.render(sim, sim.player, $('#board'), UI);
+    updateMet();
+    updateMask();
+    $('#clock').textContent = sim.hm();
+    updateTimeline();
+  }
+  function initTimeline() {
+    const tl = UI.tl; if (!tl) return;
+    $('#tlStart').textContent = G.hm(tl.t0).slice(0, 5);
+    $('#tlEnd').textContent = G.hm(tl.tEnd).slice(0, 5);
+    const rng = $('#tlRange');
+    rng.min = 0; rng.max = tl.dur; rng.value = 0;
+    const marks = $('#tlMarks'); marks.innerHTML = '';
+    (UI.scn.steps || []).forEach(st => {
+      const tt = G.parseT(st.t);
+      if (tt < tl.t0 || tt > tl.tEnd) return;
+      const m = el('div', 'tl-mark');
+      m.style.left = ((tt - tl.t0) / tl.dur * 100).toFixed(3) + '%';
+      m.dataset.t = tt;
+      marks.appendChild(m);
+    });
+  }
+  function updateTimeline(previewSec) {
+    const tl = UI.tl; if (!tl) return;
+    const sec = previewSec != null ? previewSec : Math.max(0, Math.min(tl.dur, tl.step * STEP));
+    const pct = Math.max(0, Math.min(100, sec / tl.dur * 100));
+    const rPct = Math.max(0, Math.min(100, (tl.maxStep * STEP) / tl.dur * 100));
+    if (previewSec == null) $('#tlRange').value = Math.round(sec);
+    $('#tlFill').style.width = pct.toFixed(3) + '%';
+    $('#tlReached').style.width = rPct.toFixed(3) + '%';
+    const curT = tl.t0 + sec;
+    $('#tlMarks').querySelectorAll('.tl-mark').forEach(m => m.classList.toggle('past', +m.dataset.t <= curT));
+    $('#btnRw60').disabled = tl.step <= 0;
+    $('#btnRw15').disabled = tl.step <= 0;
+    $('#btnFw15').disabled = tl.step >= tl.totalSteps;
+    $('#btnFw60').disabled = tl.step >= tl.totalSteps;
+  }
+  function showTlTip(frac, sec) {
+    const tl = UI.tl, tip = $('#tlTip'); if (!tl || !tip) return;
+    const t = tl.t0 + sec;
+    const steps = UI.scn.steps || [];
+    let near = null, bd = 20;
+    for (let i = 0; i < steps.length; i++) {
+      const d = Math.abs(G.parseT(steps[i].t) - t);
+      if (d < bd) { bd = d; near = steps[i]; }
+    }
+    tip.innerHTML = esc(G.hm(t)) + (near ? `<span>${esc(near.text.length > 52 ? near.text.slice(0, 51) + '…' : near.text)}</span>` : '');
+    tip.style.left = Math.max(8, Math.min(92, frac * 100)).toFixed(2) + '%';
+    tip.hidden = false;
+  }
+  function jumpBy(deltaSec) {
+    const tl = UI.tl; if (!tl || !UI.sim) return;
+    if (UI.ended && deltaSec < 0) setPaused(true);
+    seekTo(tl.step + Math.round(deltaSec / STEP));
   }
 
   /* ================= BOUCLE ================= */
@@ -116,19 +390,26 @@
     requestAnimationFrame(loop);
     const sim = UI.sim; if (!sim || !UI.running) { UI.lastFrame = now; return; }
     const dt = Math.min(0.3, (now - UI.lastFrame) / 1000); UI.lastFrame = now;
-    const halted = UI.paused || UI.guidedHold || UI.bannerModal;
+    const scrubbing = !!(UI.tl && UI.tl.scrubbing);
+    const halted = UI.paused || UI.guidedHold || UI.bannerModal || scrubbing;
     if (!halted && !UI.ended) {
       UI.acc += dt * UI.speed; let n = 0;
       while (UI.acc >= STEP && n < 60) {
-        sim.step(STEP);
-        if (UI.mode === 'auto') A.run(sim, sim.player);
-        A.run(sim, sim.other(sim.player));
+        if (UI.tl && UI.tl.step < UI.tl.maxStep && UI.mode !== 'auto') truncateFuture(UI.tl.step);
+        const nextStep = UI.tl.step + 1;
+        stepOnce(sim, false);
+        UI.tl.step = nextStep;
+        if (nextStep > UI.tl.maxStep) UI.tl.maxStep = nextStep;
+        if (UI.mode === 'auto') applyActionsAtStep(sim, nextStep);
         tick(); UI.acc -= STEP; n++;
         if (UI.guidedHold || UI.bannerModal || UI.ended) { UI.acc = 0; break; }
       }
     }
     UI.field.update(sim); UI.radar.update(sim);
-    $('#clock').textContent = sim.hm();
+    if (!scrubbing) {
+      $('#clock').textContent = sim.hm();
+      updateTimeline();
+    }
     document.body.classList.toggle('halted', !!halted);
     if (!UI._lastSlow || now - UI._lastSlow > 350) { UI._lastSlow = now; slowRefresh(); }
   }
@@ -162,7 +443,7 @@
         const key = (p.cs || '') + '|' + p.why.split(' :')[0] + '|' + (p.phone ? p.phone.kind : p.items.map(i => i.k).join(','));
         if (UI.seen[key]) continue;
         UI.seen[key] = sim.t;
-        holdFor({ cs: p.cs, why: 'action', prop: p });
+        holdFor({ cs: p.cs, why: 'action', prop: p, seenKey: key });
         return;
       }
     }
@@ -181,24 +462,34 @@
     });
   }
   function onRadio(e) {
+    if (UI._replaying) return;
+    renderRadioEntry(e, true);
+  }
+  function renderRadioEntry(e, live) {
     const sim = UI.sim;
     const mine = e.unit === sim.player;
     const a = sim.get(e.cs);
     const who = e.who === 'PIL' ? (a ? (a.abbrOK ? a.abbr : a.cs) : e.cs) : (e.auto || UI.mode === 'auto' ? (e.unit === 'SOL' ? 'Bastié Sol' : 'Bastié Tour') : 'Toi');
     const isRb = e.who === 'PIL' && e.intent === 'readback';
     const maskable = mine && (e.who === 'ATC' || isRb);
-    const d = el('div', 'rl ' + (e.who === 'PIL' ? 'pil' : 'atc') + (mine ? '' : ' other') + (e.who === 'ATC' && !e.auto ? ' me' : '') + (isRb ? ' rb' : '') + (maskable ? ' maskable' : ''),
+    const isMe = e.who === 'ATC' && mine && (!e.auto || UI.mode === 'auto');
+    const d = el('div', 'rl ' + (e.who === 'PIL' ? 'pil' : 'atc') + (mine ? '' : ' other') + (isMe ? ' me' : '') + (isRb ? ' rb' : '') + (maskable ? ' maskable' : ''),
       `<time>${G.hm(e.t)}</time><span class="u">${e.unit}</span><b>${esc(who)}</b><p>${esc(e.text)}</p>`);
     if (maskable && isMasked()) d.title = 'Cliquer pour révéler ou masquer';
     d.onclick = () => {
       if (maskable && isMasked()) d.classList.toggle('revealed');
       if (e.cs) select(e.cs);
     };
-    const log = $('#log-radio'); log.appendChild(d); trim(log); log.scrollTop = 1e9;
-    if (e.who === 'PIL' && mine && $('#optVoice').checked && !(isMasked() && isRb)) speak(e.text, a ? a.lang : 'fr', isRb);
-    // mode guidé : un pilote attend une réponse de ta position
-    if (UI.mode === 'guided' && e.who === 'PIL' && mine && e.intent !== 'readback' && a && a.awaiting && a.awaiting.unit === sim.player) {
-      holdFor({ cs: e.cs, why: 'call', intent: e.intent, text: e.text });
+    const log = $('#log-radio'); log.appendChild(d); trim(log);
+    if (live) {
+      log.scrollTop = 1e9;
+      if (e.who === 'PIL' && mine && $('#optVoice').checked && !(isMasked() && isRb)) speak(e.text, a ? a.lang : 'fr', isRb);
+      // mode guidé : un pilote attend une réponse de ta position
+      if (UI.mode === 'guided' && e.who === 'PIL' && mine && e.intent !== 'readback' && a && a.awaiting && a.awaiting.unit === sim.player) {
+        const callKey = e.cs + '|' + a.awaiting.t;
+        UI.seenCalls[callKey] = true;
+        holdFor({ cs: e.cs, why: 'call', intent: e.intent, text: e.text, callKey });
+      }
     }
   }
   function speak(text, lang, isRb) {
@@ -217,6 +508,10 @@
 
   /* ================= TÉLÉPHONE ================= */
   function onPhone(e) {
+    if (UI._replaying) return;
+    renderPhoneEntry(e, true);
+  }
+  function renderPhoneEntry(e, live) {
     const sim = UI.sim;
     const maskable = e.dir === 'out' && e.from === sim.player;
     const d = el('div', 'pl ' + e.dir + (e.ask && !e.answered && UI.mode !== 'auto' ? ' ask' : '') + (maskable ? ' maskable' : ''));
@@ -226,22 +521,29 @@
       if (isMasked()) d.title = 'Cliquer pour révéler ou masquer';
       d.onclick = () => { if (isMasked()) d.classList.toggle('revealed'); };
     }
-    if (e.ask && e.dir === 'in' && e.to === sim.player && UI.mode !== 'auto') {
+    if (e.ask && !e.answered && e.dir === 'in' && e.to === sim.player && UI.mode !== 'auto') {
       const btns = el('div', 'askb');
       e.ask.forEach(o => { const b = el('button', null, esc(o.l)); b.onclick = () => answer(e, o, btns); btns.appendChild(b); });
       d.appendChild(btns); e._btns = btns;
-      if (UI.mode === 'guided') holdFor({ why: 'ask', e });
+      if (live && UI.mode === 'guided') holdFor({ why: 'ask', e });
     }
-    const log = $('#log-phone'); log.appendChild(d); trim(log); log.scrollTop = 1e9;
-    if (e.dir === 'in' && e.to === sim.player || e.from === 'CDT') flashTab('phone');
+    const log = $('#log-phone'); log.appendChild(d); trim(log);
+    if (live) {
+      log.scrollTop = 1e9;
+      if (e.dir === 'in' && e.to === sim.player || e.from === 'CDT') flashTab('phone');
+    }
   }
   function answer(e, o, btns) {
     if (e.answered) return;
+    const phoneIdx = UI.sim.phoneLog.indexOf(e);
+    const optIdx = e.ask ? e.ask.indexOf(o) : 0;
+    const grade = UI.mode === 'guided' ? { t: UI.sim.t, ok: !!o.ok, what: 'Téléphone : ' + e.text.slice(0, 60) } : null;
+    recordAction({ kind: 'answerAsk', phoneIdx, optIdx, grade });
     UI.sim.answerAsk(e, o, 'player');
     if (btns) btns.remove();
     if (UI.mode === 'guided') {
       const ok = !!o.ok;
-      UI.grades.push({ t: UI.sim.t, ok, what: 'Téléphone : ' + e.text.slice(0, 60) });
+      UI.grades.push(grade);
       showFeedback({ ok, title: ok ? 'Réponse conforme' : 'À revoir', lines: ok ? [] : [o.why || 'Ce n’est pas la réponse attendue.'], ref: ok ? null : (e.ask.find(x => x.ok) || {}).say });
     }
   }
@@ -275,26 +577,32 @@
     const lead = /derrière ([A-Z0-9]+)|avec ([A-Z0-9]+)/.exec(data.txt); if (lead) data.lead = lead[1] || lead[2];
     if (k === 'coord') { data.start = !!(a && a.ph === 'taxi' && sim.t - (a.times.taxi || 0) < 60 && a.hp && a.hp !== (sim.cfg.qfu === '25' ? 'A2' : 'G2')); }
     const ref = UI.mode === 'guided' ? A.decide(sim, me).find(p => p.phone && (!p.cs || p.cs === data.cs)) : null;
+    const expectIdx = ref && ref.expect ? sim.expect.indexOf(ref.expect) : null;
+    const rec = recordAction({ kind: 'phone', cs: data.cs, phoneKind: k, to, data: JSON.parse(JSON.stringify(data)), expectIdx: expectIdx >= 0 ? expectIdx : null });
     A.markPhone(sim, a, k, data, to);
     sim.phone(me, to, k, data, data.txt);
     if (UI.mode === 'guided' && UI.guidedHold) {
       const ok = ref ? ref.phone.kind === k : null;
       if (ref && ref.expect) ref.expect.done = true;
-      gradePhone(ok, ref, k);
+      const g = gradePhone(ok, ref, k);
+      if (rec) rec.grade = g;
     }
     renderPhonePane();
   }
 
   /* ================= REMARQUES (moteur de règles) ================= */
   function onIssue(i) {
-    if (!i.mine) return;
-    addNote(i.text, i.sev, i.rule, i.cs);
+    if (UI._replaying || !i.mine) return;
+    addNote(i.text, i.sev, i.rule, i.cs, i.t, true);
   }
-  function addNote(text, kind, rule, cs) {
-    const d = el('div', 'nt ' + (kind || 'info'), `<time>${G.hm(UI.sim.t)}</time>${rule ? `<span class="rule">${esc(rule)}</span>` : ''}<p>${esc(text)}</p>`);
+  function addNote(text, kind, rule, cs, t, live) {
+    const d = el('div', 'nt ' + (kind || 'info'), `<time>${G.hm(t != null ? t : UI.sim.t)}</time>${rule ? `<span class="rule">${esc(rule)}</span>` : ''}<p>${esc(text)}</p>`);
     if (cs) d.onclick = () => select(cs);
-    const log = $('#log-notes'); log.appendChild(d); log.scrollTop = 1e9;
-    if (kind === 'err' || kind === 'warn' || kind === 'alarm' || kind === 'cdt') flashTab('notes');
+    const log = $('#log-notes'); log.appendChild(d);
+    if (live !== false) {
+      log.scrollTop = 1e9;
+      if (kind === 'err' || kind === 'warn' || kind === 'alarm' || kind === 'cdt') flashTab('notes');
+    }
   }
   function flashTab(t) {
     if (UI.tab === t) return;
@@ -304,8 +612,16 @@
   }
   function showAlarm(a) {
     const d = $('#alarm');
-    if (a.kind === 'glide' && !a.ok) { d.hidden = false; d.innerHTML = '<b>ALARME</b> Panne GLIDE 25R <button>Acquitter</button>'; d.querySelector('button').onclick = () => { d.hidden = true; addNote('Alarme GLIDE acquittée : préviens le Chef de Tour et les IFR sur l’ILS.', 'info'); }; }
-    else d.hidden = true;
+    if (a.kind === 'glide' && !a.ok) {
+      d.hidden = false;
+      d.innerHTML = '<b>ALARME</b> Panne GLIDE 25R <button>Acquitter</button>';
+      d.querySelector('button').onclick = () => {
+        d.hidden = true;
+        UI.sim.glideAlarmOn = false;
+        recordAction({ kind: 'alarmAck' });
+        UI.sim.note('Alarme GLIDE acquittée : préviens le Chef de Tour et les IFR sur l’ILS.', 'info');
+      };
+    } else d.hidden = true;
   }
   function updateMet() {
     const c = UI.sim.cfg;
@@ -321,6 +637,7 @@
   }
   UI.select = select;
   UI.refreshStrips = () => ADI.Strips.render(UI.sim, UI.sim.player, $('#board'), UI);
+  UI.onStripMove = (cs, zone, order) => recordAction({ kind: 'stripMove', cs, zone, order });
 
   function renderHead() {
     const sim = UI.sim, a = UI.sel && sim.get(UI.sel), h = $('#cHead');
@@ -476,12 +793,17 @@
     const miss = UI.items.find(it => PARAMS(it.k).some(p => ['code', 'fl', 'sid', 'stand'].includes(p) && (it[p] == null || it[p] === '')));
     if (miss) { UI.editIdx = UI.items.indexOf(miss); renderMsg(); return; }
     const items = JSON.parse(JSON.stringify(UI.items.map(it => { const c = Object.assign({}, it); if (c.fl !== undefined) c.fl = +c.fl; if (c.k === 'traffic') delete c.txt; return c; })));
+    const full = $('#optFull').checked;
     const ref = A.decide(sim, sim.player).find(p => p.cs === a.cs && p.items);
+    const rec = recordAction({ kind: 'radio', cs: a.cs, items: JSON.parse(JSON.stringify(items)), full });
     const before = sim.issues.length;
-    sim.transmit(sim.player, a.cs, items, { full: $('#optFull').checked });
+    sim.transmit(sim.player, a.cs, items, { full });
     const iss = sim.issues.slice(before).filter(i => i.mine && i.cs === a.cs);
     UI.items = []; UI.editIdx = -1; renderMsg();
-    if (UI.mode === 'guided' && UI.guidedHold) gradeRadio(a, items, ref, iss);
+    if (UI.mode === 'guided' && UI.guidedHold) {
+      const g = gradeRadio(a, items, ref, iss);
+      if (rec) rec.grade = g;
+    }
   }
 
   /* ================= MODE GUIDÉ ================= */
@@ -495,7 +817,7 @@
     else if (h.why === 'ask') html = `<b>Au téléphone</b><p>${esc(AG.NAMES[h.e.from] || h.e.from)} : <q>${esc(h.e.text)}</q></p><p class="muted">Réponds avec les boutons de l’onglet Téléphone.</p>`;
     else { const a = h.cs && sim.get(h.cs); html = `<b>Une action t’attend</b><p>${a ? 'Concerne ' + esc(a.rt) + '. ' : ''}La situation demande une initiative de ta part (message radio ou téléphone).</p>`; }
     if (h.why === 'ask') { setTab('phone'); }
-    const btns = [{ l: 'Indice', fn: hint }, { l: 'Voir la réponse', fn: solution }, { l: 'Laisser passer', fn: () => { UI.grades.push({ t: sim.t, ok: false, skipped: true, what: h.why === 'call' ? 'Appel de ' + h.cs + ' laissé sans réponse' : 'Action non faite' }); release(); } }];
+    const btns = [{ l: 'Indice', fn: hint }, { l: 'Voir la réponse', fn: solution }, { l: 'Laisser passer', fn: () => { const g = { t: sim.t, ok: false, skipped: true, what: h.why === 'call' ? 'Appel de ' + h.cs + ' laissé sans réponse' : 'Action non faite' }; UI.grades.push(g); recordAction({ kind: 'guidedSkip', grade: g, callKey: h.callKey || null, seenKey: h.seenKey || null }); release(); } }];
     showBanner(html, btns);
   }
   function release() { UI.guidedHold = null; UI.cooldown = UI.sim.t + 3; hideBanner(); }
@@ -537,13 +859,17 @@
       extra.filter(x => !['identified', 'traffic', 'callback', 'standby', 'correct', 'qnh', 'wind', 'report', 'reason', 'via', 'expect', 'number', 'listen', 'wake'].includes(x.k)).forEach(x => lines.push('En plus : ' + P.B[x.k].l));
     } else lines.push('Pas de message de référence pour cet avion à cet instant.');
     errs.concat(warns).forEach(i => lines.push((i.sev === 'err' ? '✗ ' : '! ') + i.text + (i.rule ? ' [' + i.rule + ']' : '')));
-    UI.grades.push({ t: sim.t, ok, cs: a.cs, what: ref ? ref.why : 'Message à ' + a.cs });
+    const g = { t: sim.t, ok, cs: a.cs, what: ref ? ref.why : 'Message à ' + a.cs };
+    UI.grades.push(g);
     showFeedback({ ok, title: ok ? (warns.length ? 'Conforme, avec remarques' : 'Conforme') : 'À revoir', lines, ref: ref && ref.items ? P.render(sim, sim.player, a, ref.items, { full: ref.full }) : null, why: ref ? ref.why : '' });
+    return g;
   }
   function gradePhone(ok, ref, k) {
-    UI.grades.push({ t: UI.sim.t, ok: ok !== false, what: 'Téléphone : ' + AG.KINDS[k].l });
-    if (ok === null) { showFeedback({ ok: true, title: 'Appel passé', lines: ['Pas d’appel de référence à cet instant.'] }); return; }
+    const g = { t: UI.sim.t, ok: ok !== false, what: 'Téléphone : ' + AG.KINDS[k].l };
+    UI.grades.push(g);
+    if (ok === null) { showFeedback({ ok: true, title: 'Appel passé', lines: ['Pas d’appel de référence à cet instant.'] }); return g; }
     showFeedback({ ok, title: ok ? 'Bon appel' : 'À revoir', lines: ok ? [] : ['Appel attendu : ' + AG.KINDS[ref.phone.kind].l + ' — ' + ref.why] });
+    return g;
   }
   function showFeedback(f) {
     const html = `<b class="${f.ok ? 'ok' : 'ko'}">${esc(f.title)}</b>${f.why ? `<p class="muted">${esc(f.why)}</p>` : ''}${f.lines && f.lines.length ? '<ul>' + f.lines.map(l => `<li>${esc(l)}</li>`).join('') + '</ul>' : ''}${f.ref && !f.ok ? `<p class="ref">Référence : « ${esc(f.ref)} »</p>` : ''}`;
@@ -598,15 +924,16 @@
       <label class="se-coord">Coordination<input id="seCoord" placeholder="ex. FL80, DJL, BNIA, API, App à vue…"></label>
       <div class="se-list">${(st.coord || []).map((c, i) => `<span data-i="${i}" class="${c.u ? 'u' : ''} ${c.x ? 'x' : ''}">${esc(c.t)} <button data-a="u" title="Souligner (accepté)">_</button><button data-a="x" title="Rayer">—</button></span>`).join('')}</div>
       <div class="c-actions"><span class="grow"></span><button class="primary" id="seOk">Fermer</button></div>`;
-    box.querySelectorAll('[data-c]').forEach(inp => inp.oninput = () => { st[inp.dataset.c] = inp.value; });
-    $('#seCoord').onkeydown = e => { if (e.key === 'Enter' && e.target.value.trim()) { st.coord.push({ t: e.target.value.trim() }); editStrip(cs, x, y); } };
-    box.querySelectorAll('.se-list span').forEach(s => s.querySelectorAll('button').forEach(b => b.onclick = () => { const c = st.coord[+s.dataset.i]; c[b.dataset.a] = !c[b.dataset.a]; editStrip(cs, x, y); }));
+    box.querySelectorAll('[data-c]').forEach(inp => inp.oninput = () => { st[inp.dataset.c] = inp.value; recordStripEdit(cs); });
+    $('#seCoord').onkeydown = e => { if (e.key === 'Enter' && e.target.value.trim()) { st.coord.push({ t: e.target.value.trim() }); recordStripEdit(cs); editStrip(cs, x, y); } };
+    box.querySelectorAll('.se-list span').forEach(s => s.querySelectorAll('button').forEach(b => b.onclick = () => { const c = st.coord[+s.dataset.i]; c[b.dataset.a] = !c[b.dataset.a]; recordStripEdit(cs); editStrip(cs, x, y); }));
     $('#seOk').onclick = () => { box.hidden = true; UI.refreshStrips(); };
   }
 
   /* ================= COMMANDES ================= */
   function setSpeed(s) { UI.speed = s; document.querySelectorAll('.speed [data-speed]').forEach(b => b.classList.toggle('on', +b.dataset.speed === s)); }
-  function togglePause() { UI.paused = !UI.paused; $('#btnPause').classList.toggle('on', UI.paused); $('#btnPause').textContent = UI.paused ? '▶' : '❚❚'; }
+  function setPaused(p) { UI.paused = !!p; $('#btnPause').classList.toggle('on', UI.paused); $('#btnPause').textContent = UI.paused ? '▶' : '❚❚'; }
+  function togglePause() { setPaused(!UI.paused); }
   function setTab(t) {
     UI.tab = t;
     document.querySelectorAll('.tabs [data-tab]').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.classList.remove('flash'); });
@@ -629,8 +956,51 @@
     $('#btnHint').onclick = hint; $('#btnSol').onclick = solution;
     $('#btnEnd').onclick = () => finish();
     $('#optFull').onchange = () => { $('#cPreview').dataset.k = ''; renderPreview(); };
-    $('#optAssist').onchange = () => { if (UI.sim) UI.sim.assistStrips = $('#optAssist').checked; };
+    $('#optAssist').onchange = () => { if (UI.sim) { UI.sim.assistStrips = $('#optAssist').checked; recordAction({ kind: 'assist', on: UI.sim.assistStrips }); } };
     $('#optMask').onchange = () => { pick.mask = $('#optMask').checked; updateMask(); };
+    // barre de lecture
+    $('#btnRw60').onclick = () => jumpBy(-60);
+    $('#btnRw15').onclick = () => jumpBy(-15);
+    $('#btnFw15').onclick = () => jumpBy(15);
+    $('#btnFw60').onclick = () => jumpBy(60);
+    const tlTrack = $('#tlTrack'), tlRange = $('#tlRange'), tlTip = $('#tlTip');
+    tlTrack.addEventListener('pointermove', e => {
+      const tl = UI.tl; if (!tl) return;
+      const r = tlTrack.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+      const sec = tl.scrubbing ? +tlRange.value : Math.round(frac * tl.dur);
+      showTlTip(tl.scrubbing ? sec / tl.dur : frac, sec);
+    });
+    tlTrack.addEventListener('pointerleave', () => { if (!UI.tl || !UI.tl.scrubbing) tlTip.hidden = true; });
+    tlRange.addEventListener('pointerdown', () => {
+      const tl = UI.tl; if (!tl) return;
+      tl.scrubbing = true;
+      tl.wasPaused = UI.ended ? true : UI.paused;
+    });
+    tlRange.addEventListener('input', () => {
+      const tl = UI.tl; if (!tl) return;
+      if (!tl.scrubbing) { tl.scrubbing = true; tl.wasPaused = UI.ended ? true : UI.paused; }
+      const sec = +tlRange.value;
+      updateTimeline(sec);
+      $('#clock').textContent = G.hm(tl.t0 + sec);
+      showTlTip(sec / tl.dur, sec);
+      clearTimeout(tl.scrubTimer);
+      tl.scrubTimer = setTimeout(() => {
+        if (UI.tl === tl && tl.scrubbing) seekTo(Math.round(sec / STEP), { preview: true });
+      }, 120);
+    });
+    const finishScrub = () => {
+      const tl = UI.tl; if (!tl || !tl.scrubbing) return;
+      clearTimeout(tl.scrubTimer); tl.scrubTimer = null;
+      const sec = +tlRange.value;
+      const wasEnded = UI.ended;
+      tl.scrubbing = false;
+      tlTip.hidden = true;
+      setPaused(wasEnded && sec < tl.dur ? true : tl.wasPaused);
+      seekTo(Math.round(sec / STEP));
+    };
+    tlRange.addEventListener('change', finishScrub);
+    window.addEventListener('pointerup', finishScrub);
     const board = $('#board');
     board.addEventListener('dragstart', () => UI.dragging = true);
     board.addEventListener('dragend', () => { UI.dragging = false; });
@@ -641,6 +1011,8 @@
       const tag = (e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
       if (e.key === ' ') { e.preventDefault(); togglePause(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); jumpBy(e.shiftKey ? -60 : -15); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); jumpBy(e.shiftKey ? 60 : 15); }
       else if (e.key === 'Enter' && UI.mode !== 'auto') { e.preventDefault(); if (!UI.items.length && !$('#banner').hidden && $('#banner .primary')) $('#banner .primary').click(); else send(); }
       else if (e.key === 'Escape') { if (UI.mode !== 'auto') { UI.items = []; UI.editIdx = -1; renderMsg(); } $('#stripEdit').hidden = true; }
       else if (e.key === 'Backspace' && UI.mode !== 'auto') { UI.items.pop(); UI.editIdx = -1; renderMsg(); }

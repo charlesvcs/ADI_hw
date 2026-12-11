@@ -47,6 +47,7 @@ kbd { font: 12px var(--f-mono); border: 1px solid var(--line2); border-bottom-wi
 .seg button { padding: 7px 14px; border-right: 1px solid var(--line2); } .seg button:last-child { border-right: 0; }
 .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .modehelp { color: var(--muted); max-width: 70ch; margin: 10px 0 0 104px; font-size: 13px; }
+.home-opt { display: inline-flex; margin: 10px 0 0 104px; white-space: normal; }
 .go { margin: 22px 0 0 104px; padding: 10px 22px; background: var(--accent); color: var(--accent-ink); font-weight: 600; border-radius: var(--r); }
 .go:hover { filter: brightness(1.08); }
 .howto { margin: 28px 0 0; color: var(--muted); } .howto summary { cursor: pointer; color: var(--ink); } .howto li { margin: 6px 0; }
@@ -149,6 +150,14 @@ svg.field, svg.radar { flex: 1; width: 100%; min-height: 0; display: block; user
 .rl.me { border-left-color: var(--accent); background: rgba(242, 194, 48, .05); }
 .rl.other { opacity: .5; }
 .rl:hover { background: var(--panel); cursor: pointer; }
+body.mask-phraseo .rl.maskable p,
+body.mask-phraseo .pl.maskable p { transition: filter .15s ease, opacity .15s ease; }
+body.mask-phraseo .rl.maskable:not(.revealed) p,
+body.mask-phraseo .pl.maskable:not(.revealed) p { filter: blur(6px); opacity: .75; user-select: none; }
+body.mask-phraseo .rl.maskable:not(.revealed):hover p,
+body.mask-phraseo .pl.maskable:not(.revealed):hover p { opacity: .9; }
+body.mask-phraseo .pl.maskable { cursor: pointer; }
+body.mask-phraseo .pl.maskable:hover { background: var(--panel); }
 .pl b { grid-column: 2; font-size: 11.5px; color: var(--muted); font-weight: 500; white-space: nowrap; }
 .pl.ask { border-left-color: var(--accent); background: rgba(242, 194, 48, .06); }
 .askb { grid-column: 3; display: flex; gap: 6px; margin: 4px 0 2px; }

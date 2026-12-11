@@ -16,9 +16,11 @@
 
   /* ================= ACCUEIL ================= */
   const LIVRETS = { 1: 'Livret 1 · SOL', 2: 'Livret 2 · LOC départs', 3: 'Livret 3 · Sillage au départ', 4: 'Livret 4 · Arrivées et transits', 5: 'Livret 5 · Situations particulières', 6: 'Livret 6 · SOL en 07', 7: 'Livret 7 · LOC en 07', 8: 'Livret 8 · Séparations, météo, MVL', 9: 'Livret 9 · VFR spécial', S: 'Séances de synthèse' };
-  let pick = { id: null, pos: null, mode: 'guided' };
+  let pick = { id: null, pos: null, mode: 'guided', mask: false };
   function home() {
     $('#app').hidden = true; $('#home').hidden = false;
+    document.body.classList.remove('mask-phraseo');
+    if (window.speechSynthesis) speechSynthesis.cancel();
     if (UI.sim) { UI.sim.paused = true; UI.running = false; }
     const list = $('#scnList'); list.innerHTML = '';
     const groups = {};
@@ -48,7 +50,8 @@
       <p class="brief">${esc(s.brief || '')}</p>
       <div class="opt"><span>Ta position</span><div class="seg" id="segPos">${s.positions.map(p => `<button data-v="${p}" class="${p === pick.pos ? 'on' : ''}">${p === 'SOL' ? 'SOL · Bastié Sol' : 'LOC · Bastié Tour'}</button>`).join('')}</div></div>
       <div class="opt"><span>Mode</span><div class="seg" id="segMode"><button data-v="guided" class="${pick.mode === 'guided' ? 'on' : ''}">Guidé</button><button data-v="free" class="${pick.mode === 'free' ? 'on' : ''}">Libre</button><button data-v="auto" class="${pick.mode === 'auto' ? 'on' : ''}">Auto</button></div></div>
-      <p class="modehelp">${pick.mode === 'guided' ? 'La situation s’arrête à chaque décision : tu composes ton message, la correction s’affiche avec la règle et la phraséologie de référence.' : pick.mode === 'auto' ? 'Sans compositeur de phraséologie : le simulateur gère la radio et le téléphone à ta place et écrit directement les échanges dans l’onglet Radio. Tu peux suivre la scène et ranger le tableau de strips.' : 'Temps réel (pause, ×2, ×4). Tu donnes tes ordres quand tu veux ; le moteur de règles relève tes erreurs, le débriefing les reprend à la fin.'}</p>
+      <p class="modehelp">${pick.mode === 'guided' ? 'La situation s’arrête à chaque décision : tu composes ton message, la correction s’affiche avec la règle et la phraséologie de référence.' : pick.mode === 'auto' ? 'Sans compositeur de phraséologie : le simulateur gère la radio et le téléphone à ta place et écrit directement les échanges dans l’onglet Radio. Tu peux suivre la scène, ranger le tableau de strips et masquer la phraséologie pour t’entraîner à l’oral.' : 'Temps réel (pause, ×2, ×4). Tu donnes tes ordres quand tu veux ; le moteur de règles relève tes erreurs, le débriefing les reprend à la fin.'}</p>
+      ${pick.mode === 'auto' ? `<label class="tgl home-opt"><input type="checkbox" id="homeMask" ${pick.mask ? 'checked' : ''}> Masquer la phraséologie contrôleur et les collationnements (clic pour révéler, voix coupée sur les collationnements)</label>` : ''}
       <button class="go" id="btnGo">Lancer la situation</button>
       <details class="howto"><summary>Comment jouer</summary>
         <ul>
@@ -61,6 +64,7 @@
       </details>`;
     d.querySelectorAll('#segPos button').forEach(b => b.onclick = () => { pick.pos = b.dataset.v; detail(); });
     d.querySelectorAll('#segMode button').forEach(b => b.onclick = () => { pick.mode = b.dataset.v; detail(); });
+    const hm = $('#homeMask'); if (hm) hm.onchange = () => { pick.mask = hm.checked; $('#optMask').checked = pick.mask; };
     $('#btnGo').onclick = () => start(s, pick.pos, pick.mode);
   }
 
@@ -83,6 +87,10 @@
     document.body.dataset.pos = pos;
     document.body.dataset.mode = mode;
     $('#composer').hidden = mode === 'auto';
+    $('#lblMask').hidden = mode !== 'auto';
+    $('#optMask').checked = !!pick.mask;
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    updateMask();
     setTab('radio');
     // livret
     const book = $('#log-book');
@@ -162,22 +170,38 @@
 
   /* ================= RADIO ================= */
   const voice = { q: [] };
+  function isMasked() { return UI.mode === 'auto' && $('#optMask').checked; }
+  function updateMask() {
+    const on = isMasked();
+    document.body.classList.toggle('mask-phraseo', on);
+    if (on && UI._speakingRb && window.speechSynthesis) speechSynthesis.cancel();
+    document.querySelectorAll('.maskable').forEach(x => {
+      if (on) x.title = 'Cliquer pour révéler ou masquer';
+      else { x.removeAttribute('title'); x.classList.remove('revealed'); }
+    });
+  }
   function onRadio(e) {
     const sim = UI.sim;
     const mine = e.unit === sim.player;
     const a = sim.get(e.cs);
     const who = e.who === 'PIL' ? (a ? (a.abbrOK ? a.abbr : a.cs) : e.cs) : (e.auto || UI.mode === 'auto' ? (e.unit === 'SOL' ? 'Bastié Sol' : 'Bastié Tour') : 'Toi');
-    const d = el('div', 'rl ' + (e.who === 'PIL' ? 'pil' : 'atc') + (mine ? '' : ' other') + (e.who === 'ATC' && !e.auto ? ' me' : ''),
+    const isRb = e.who === 'PIL' && e.intent === 'readback';
+    const maskable = mine && (e.who === 'ATC' || isRb);
+    const d = el('div', 'rl ' + (e.who === 'PIL' ? 'pil' : 'atc') + (mine ? '' : ' other') + (e.who === 'ATC' && !e.auto ? ' me' : '') + (isRb ? ' rb' : '') + (maskable ? ' maskable' : ''),
       `<time>${G.hm(e.t)}</time><span class="u">${e.unit}</span><b>${esc(who)}</b><p>${esc(e.text)}</p>`);
-    d.onclick = () => e.cs && select(e.cs);
+    if (maskable && isMasked()) d.title = 'Cliquer pour révéler ou masquer';
+    d.onclick = () => {
+      if (maskable && isMasked()) d.classList.toggle('revealed');
+      if (e.cs) select(e.cs);
+    };
     const log = $('#log-radio'); log.appendChild(d); trim(log); log.scrollTop = 1e9;
-    if (e.who === 'PIL' && mine && $('#optVoice').checked) speak(e.text, a ? a.lang : 'fr');
+    if (e.who === 'PIL' && mine && $('#optVoice').checked && !(isMasked() && isRb)) speak(e.text, a ? a.lang : 'fr', isRb);
     // mode guidé : un pilote attend une réponse de ta position
     if (UI.mode === 'guided' && e.who === 'PIL' && mine && e.intent !== 'readback' && a && a.awaiting && a.awaiting.unit === sim.player) {
       holdFor({ cs: e.cs, why: 'call', intent: e.intent, text: e.text });
     }
   }
-  function speak(text, lang) {
+  function speak(text, lang, isRb) {
     if (!window.speechSynthesis) return;
     const u = new SpeechSynthesisUtterance(text.replace(/F-([A-Z]{2})/g, 'F $1'));
     u.lang = lang === 'en' ? 'en-GB' : 'fr-FR'; u.rate = 1.08 * Math.min(1.6, Math.sqrt(UI.speed));
@@ -185,6 +209,8 @@
     const v = speechSynthesis.getVoices().find(v => v.localService && v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0, 2)));
     if (!v) { if (!UI._noVoice) { UI._noVoice = true; toast('Aucune voix locale disponible dans ce navigateur : la lecture vocale est désactivée.'); } return; }
     u.voice = v;
+    u.onstart = () => { UI._speakingRb = !!isRb; };
+    u.onend = u.onerror = () => { UI._speakingRb = false; };
     speechSynthesis.speak(u);
   }
   function trim(log) { while (log.children.length > 400) log.removeChild(log.firstChild); }
@@ -192,9 +218,14 @@
   /* ================= TÉLÉPHONE ================= */
   function onPhone(e) {
     const sim = UI.sim;
-    const d = el('div', 'pl ' + e.dir + (e.ask && !e.answered && UI.mode !== 'auto' ? ' ask' : ''));
+    const maskable = e.dir === 'out' && e.from === sim.player;
+    const d = el('div', 'pl ' + e.dir + (e.ask && !e.answered && UI.mode !== 'auto' ? ' ask' : '') + (maskable ? ' maskable' : ''));
     const from = AG.NAMES[e.from] || e.from, to = AG.NAMES[e.to] || e.to;
     d.innerHTML = `<time>${G.hm(e.t)}</time><b>${esc(e.dir === 'in' ? from + ' → ' + to : from + ' → ' + to)}</b><p>${esc(e.text)}</p>`;
+    if (maskable) {
+      if (isMasked()) d.title = 'Cliquer pour révéler ou masquer';
+      d.onclick = () => { if (isMasked()) d.classList.toggle('revealed'); };
+    }
     if (e.ask && e.dir === 'in' && e.to === sim.player && UI.mode !== 'auto') {
       const btns = el('div', 'askb');
       e.ask.forEach(o => { const b = el('button', null, esc(o.l)); b.onclick = () => answer(e, o, btns); btns.appendChild(b); });
@@ -599,6 +630,7 @@
     $('#btnEnd').onclick = () => finish();
     $('#optFull').onchange = () => { $('#cPreview').dataset.k = ''; renderPreview(); };
     $('#optAssist').onchange = () => { if (UI.sim) UI.sim.assistStrips = $('#optAssist').checked; };
+    $('#optMask').onchange = () => { pick.mask = $('#optMask').checked; updateMask(); };
     const board = $('#board');
     board.addEventListener('dragstart', () => UI.dragging = true);
     board.addEventListener('dragend', () => { UI.dragging = false; });
